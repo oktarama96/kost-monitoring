@@ -166,7 +166,8 @@ export default function BillingInputPage() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error);
+        toast.error(err.error || "Gagal menyimpan tagihan");
+        return;
       }
 
       const result = await res.json();
@@ -184,32 +185,137 @@ export default function BillingInputPage() {
     }
   }
 
+  const unsavedEntries = entries.filter((entry) => {
+    if (entry.existingBill?.status === "paid") return false;
+    if (!entry.existingBill) {
+      return entry.meter_end !== "" || entry.meter_start_override !== "";
+    } else {
+      const isMeterEndChanged = entry.meter_end !== String(entry.existingBill.meter_end);
+      const isMeterStartOverrideChanged =
+        entry.meter_start === null &&
+        entry.meter_start_override !==
+          (entry.existingBill.meter_start !== null ? String(entry.existingBill.meter_start) : "");
+      return isMeterEndChanged || isMeterStartOverrideChanged;
+    }
+  });
+
+  const unsavedTotalAmount = unsavedEntries.reduce((sum, entry) => {
+    const meterEndNum = Number(entry.meter_end);
+    const meterStartNum =
+      entry.meter_start !== null
+        ? entry.meter_start
+        : entry.meter_start_override !== ""
+          ? Number(entry.meter_start_override)
+          : null;
+
+    if (entry.meter_end !== "" && meterStartNum !== null && meterEndNum >= meterStartNum) {
+      const kwh = meterEndNum - meterStartNum;
+      return sum + calculateBillAmount(kwh, entry.room);
+    }
+    return sum;
+  }, 0);
+
+  async function handleSaveAll() {
+    if (unsavedEntries.length === 0) {
+      toast.info("Tidak ada perubahan untuk disimpan");
+      return;
+    }
+
+    for (const entry of unsavedEntries) {
+      if (entry.meter_end === "") {
+        toast.warning(`Isi angka meteran untuk ${entry.room.room_name}`);
+        return;
+      }
+      if (entry.meter_start === null && entry.meter_start_override === "") {
+        toast.error(`Isi angka meteran awal untuk ${entry.room.room_name}`);
+        return;
+      }
+      const meterEnd = Number(entry.meter_end);
+      const meterStart =
+        entry.meter_start !== null
+          ? entry.meter_start
+          : Number(entry.meter_start_override);
+
+      if (meterEnd < meterStart) {
+        toast.error(
+          `Kamar ${entry.room.room_name}: Meteran sekarang (${meterEnd}) tidak boleh lebih kecil dari meteran awal (${meterStart})`
+        );
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/bills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          month: Number(selectedMonth),
+          year: Number(selectedYear),
+          entries: unsavedEntries.map((e) => ({
+            room_id: e.room.id,
+            meter_end: Number(e.meter_end),
+            ...(e.meter_start === null && {
+              meter_start_override: Number(e.meter_start_override),
+            }),
+          })),
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        toast.error(err.error || "Gagal menyimpan tagihan");
+        return;
+      }
+
+      toast.success(`Berhasil menyimpan ${unsavedEntries.length} tagihan kamar!`);
+      fetchData();
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const savedCount = entries.filter((e) => e.existingBill).length;
   const paidCount = entries.filter((e) => e.existingBill?.status === "paid").length;
 
   return (
     <div className="space-y-6">
       {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Input Tagihan</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Masukkan angka meteran listrik saat ini per kamar
           </p>
         </div>
-        {entries.length > 0 && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted px-3 py-1.5 rounded-full w-fit">
-            <CheckCircle2 size={12} className="text-emerald-500" />
-            <span>
-              <span className="font-bold text-foreground">{paidCount}</span>/{entries.length} lunas
-              {savedCount > paidCount && (
-                <span className="ml-1 text-muted-foreground">
-                  · {savedCount} tersimpan
-                </span>
-              )}
-            </span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {entries.length > 0 && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted px-3 py-1.5 rounded-full w-fit">
+              <CheckCircle2 size={12} className="text-emerald-500" />
+              <span>
+                <span className="font-bold text-foreground">{paidCount}</span>/{entries.length} lunas
+                {savedCount > paidCount && (
+                  <span className="ml-1 text-muted-foreground">
+                    · {savedCount} tersimpan
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+          {unsavedEntries.length > 0 && (
+            <Button
+              onClick={handleSaveAll}
+              disabled={loading}
+              className="gap-2 bg-primary text-primary-foreground font-semibold shadow-md animate-in fade-in zoom-in-95 duration-200"
+              size="sm"
+            >
+              <Save size={14} />
+              Simpan Semua ({unsavedEntries.length})
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Period selector */}
@@ -262,6 +368,31 @@ export default function BillingInputPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Unsaved changes banner */}
+      {unsavedEntries.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="flex items-center gap-2.5 text-amber-800">
+            <Info size={16} className="text-amber-500 shrink-0" />
+            <div>
+              <p className="font-semibold text-amber-900">Perubahan Belum Disimpan</p>
+              <p className="text-xs text-amber-700/90 mt-0.5">
+                Ada {unsavedEntries.length} kamar dengan input baru. Estimasi penambahan tagihan:{" "}
+                <span className="font-bold text-amber-950">{formatRupiah(unsavedTotalAmount)}</span>
+              </p>
+            </div>
+          </div>
+          <Button
+            onClick={handleSaveAll}
+            disabled={loading}
+            size="sm"
+            className="bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-1.5 h-8 shrink-0"
+          >
+            <Save size={13} />
+            Simpan Semua
+          </Button>
+        </div>
+      )}
 
       {/* Room entries */}
       {loading ? (
@@ -400,6 +531,22 @@ export default function BillingInputPage() {
                           onChange={(e) =>
                             updateMeterEnd(entry.room.id, e.target.value)
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const currentIndex = entries.findIndex((x) => x.room.id === entry.room.id);
+                              const nextEntry = entries[currentIndex + 1];
+                              if (nextEntry) {
+                                const nextInput = document.getElementById(`meter-end-${nextEntry.room.id}`);
+                                if (nextInput) {
+                                  (nextInput as HTMLInputElement).focus();
+                                  (nextInput as HTMLInputElement).select();
+                                }
+                              } else {
+                                handleSaveAll();
+                              }
+                            }
+                          }}
                           min={0}
                           className={`w-32 text-right font-mono h-9 ${
                             meterTooSmall
