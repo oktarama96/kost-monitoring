@@ -26,7 +26,19 @@ export async function GET(req: NextRequest) {
       ...(year && { year: Number(year) }),
     });
 
-    return NextResponse.json(bills);
+    const activeTenants = await Promise.all(
+      bills.map((bill) => getActiveTenant(bill.room_id))
+    );
+
+    const result = bills.map((bill, i) => ({
+      ...bill,
+      room: {
+        ...bill.room,
+        active_tenant: activeTenants[i] ?? null,
+      },
+    }));
+
+    return NextResponse.json(result);
   } catch (err) {
     console.error("GET /api/bills error:", err);
     return NextResponse.json({ error: "Gagal membaca data tagihan" }, { status: 500 });
