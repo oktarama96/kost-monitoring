@@ -177,6 +177,67 @@ export async function checkoutTenant(
   return rows[0];
 }
 
+export async function getAllTenants(
+  kostId: string
+): Promise<(Tenant & { room_name: string })[]> {
+  const { rows } = await sql<Tenant & { room_name: string }>`
+    SELECT t.id, t.room_id, t.name, t.phone, t.check_in_date, t.check_out_date, t.notes, r.room_name
+    FROM tenants t
+    JOIN rooms r ON r.id = t.room_id
+    WHERE r.kost_id = ${kostId}
+    ORDER BY t.check_out_date IS NULL DESC, t.check_in_date DESC
+  `;
+  return rows;
+}
+
+export async function updateTenant(
+  tenantId: string,
+  kostId: string,
+  data: {
+    name: string;
+    phone: string | null;
+    check_in_date: string;
+    check_out_date: string | null;
+    notes: string | null;
+    room_id?: string;
+  }
+): Promise<Tenant | null> {
+  // Verify ownership
+  const { rows: check } = await sql`
+    SELECT t.id FROM tenants t
+    JOIN rooms r ON r.id = t.room_id
+    WHERE t.id = ${tenantId} AND r.kost_id = ${kostId}
+  `;
+  if (check.length === 0) return null;
+
+  const { rows } = await sql<Tenant>`
+    UPDATE tenants SET
+      name = ${data.name},
+      phone = ${data.phone},
+      check_in_date = ${data.check_in_date},
+      check_out_date = ${data.check_out_date},
+      notes = ${data.notes},
+      room_id = COALESCE(${data.room_id ?? null}, room_id)
+    WHERE id = ${tenantId}
+    RETURNING id, room_id, name, phone, check_in_date, check_out_date, notes
+  `;
+  return rows[0] ?? null;
+}
+
+export async function deleteTenant(tenantId: string, kostId: string): Promise<boolean> {
+  // Verify ownership
+  const { rows: check } = await sql`
+    SELECT t.id FROM tenants t
+    JOIN rooms r ON r.id = t.room_id
+    WHERE t.id = ${tenantId} AND r.kost_id = ${kostId}
+  `;
+  if (check.length === 0) return false;
+
+  const { rowCount } = await sql`DELETE FROM tenants WHERE id = ${tenantId}`;
+  return (rowCount ?? 0) > 0;
+}
+
+
 // ─── Bills ───────────────────────────────────────────────────────────────────
 
 type BillJoinRow = Bill & {

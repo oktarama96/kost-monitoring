@@ -15,16 +15,19 @@ import {
   Menu,
   X,
   Settings,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/rooms", label: "Kelola Kamar", icon: BedDouble },
+  { href: "/tenants", label: "Kelola Penghuni", icon: Users },
   { href: "/billing", label: "Input Tagihan", icon: FileInput },
   { href: "/billing-list", label: "Daftar Tagihan", icon: ClipboardList },
   { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
+
 
 export default function Navbar() {
   const pathname = usePathname();
