@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
-  Zap, Save, RefreshCw, Calculator, Info, CheckCircle2,
+  Zap, Save, RefreshCw, Calculator, Info, CheckCircle2, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,6 +43,7 @@ export default function BillingInputPage() {
   const [selectedYear, setSelectedYear] = useState(String(currentYear));
   const [entries, setEntries] = useState<RoomEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [submittingIds, setSubmittingIds] = useState<Record<string, boolean>>({});
 
   const fetchData = useCallback(async () => {
@@ -244,7 +245,7 @@ export default function BillingInputPage() {
       }
     }
 
-    setLoading(true);
+    setSubmitting(true);
     try {
       const res = await fetch("/api/bills", {
         method: "POST",
@@ -273,7 +274,7 @@ export default function BillingInputPage() {
     } catch (err) {
       toast.error(String(err));
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
@@ -307,11 +308,15 @@ export default function BillingInputPage() {
           {unsavedEntries.length > 0 && (
             <Button
               onClick={handleSaveAll}
-              disabled={loading}
+              disabled={loading || submitting}
               className="gap-2 bg-primary text-primary-foreground font-semibold shadow-md animate-in fade-in zoom-in-95 duration-200"
               size="sm"
             >
-              <Save size={14} />
+              {submitting ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Save size={14} />
+              )}
               Simpan Semua ({unsavedEntries.length})
             </Button>
           )}
@@ -384,11 +389,15 @@ export default function BillingInputPage() {
           </div>
           <Button
             onClick={handleSaveAll}
-            disabled={loading}
+            disabled={loading || submitting}
             size="sm"
             className="bg-amber-600 hover:bg-amber-700 text-white font-semibold gap-1.5 h-8 shrink-0"
           >
-            <Save size={13} />
+            {submitting ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Save size={13} />
+            )}
             Simpan Semua
           </Button>
         </div>
