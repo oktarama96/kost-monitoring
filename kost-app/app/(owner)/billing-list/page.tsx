@@ -9,20 +9,11 @@ import {
   generateBillText,
 } from "@/lib/helpers";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import BillingPeriod from "@/components/BillingPeriod";
 import {
   Dialog,
   DialogContent,
@@ -47,12 +38,10 @@ import {
   Trash2,
   RefreshCw,
   TrendingUp,
-  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 
 const currentYear = new Date().getFullYear();
-const YEARS = [currentYear - 1, currentYear, currentYear + 1];
 
 interface BillWithRoom extends Bill {
   room?: Room & { active_tenant?: Tenant | null };
@@ -341,17 +330,17 @@ export default function BillingListPage() {
     totalAmount > 0 ? Math.round((paidAmount / totalAmount) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack billing-page">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Daftar Tagihan</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Kelola status pembayaran dan generate teks tagihan
+            Kelola pembayaran dan salin teks tagihan.
           </p>
         </div>
         {bills.length > 0 && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted px-3 py-1.5 rounded-full w-fit">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted px-3 py-1.5 rounded-full w-fit">
             <TrendingUp size={12} className="text-primary" />
             Pelunasan:{" "}
             <span className="font-bold text-foreground">{collectionRate}%</span>
@@ -359,111 +348,25 @@ export default function BillingListPage() {
         )}
       </div>
 
-      {/* Filter */}
-      <Card className="border-border/60 shadow-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold">Filter Periode</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5 min-w-40">
-              <Label className="text-xs font-medium">Bulan</Label>
-              <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua Bulan</SelectItem>
-                  {Object.entries(MONTH_NAMES).map(([num, name]) => (
-                    <SelectItem key={num} value={num}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5 min-w-28">
-              <Label className="text-xs font-medium">Tahun</Label>
-              <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger className="h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {YEARS.map((y) => (
-                    <SelectItem key={y} value={String(y)}>
-                      {y}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={fetchBills}
-              disabled={loading}
-              className="gap-2 h-9 cursor-pointer"
-            >
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-              Muat Ulang
-            </Button>
-            {bills.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExportCSV}
-                className="gap-2 h-9 border-amber-200 hover:bg-amber-50 text-amber-700 cursor-pointer"
-              >
-                <Download size={13} />
-                Ekspor Laporan (CSV)
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <BillingPeriod
+        month={selectedMonth} year={selectedYear} loading={loading} disabled={loading} allMonths
+        onMonth={v => { setSelectedBillIds([]); setSelectedMonth(v); }}
+        onYear={v => { setSelectedBillIds([]); setSelectedYear(v); }}
+        onRefresh={fetchBills} onExport={bills.length ? handleExportCSV : undefined}
+      />
 
       {/* Summary strip */}
       {bills.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
-          <Card className="border-border/60 shadow-sm">
-            <CardContent className="pt-4 pb-4 text-center">
-              <p className="text-xs text-muted-foreground mb-1">Total</p>
-              <p className="text-lg font-bold text-foreground">
-                {formatRupiah(totalAmount)}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {bills.length} tagihan
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="border-emerald-200/60 bg-emerald-50/30 shadow-sm">
-            <CardContent className="pt-4 pb-4 text-center">
-              <p className="text-xs text-emerald-600 mb-1">Lunas</p>
-              <p className="text-lg font-bold text-emerald-700">
-                {formatRupiah(paidAmount)}
-              </p>
-              <p className="text-xs text-emerald-600/70 mt-0.5">
-                {paidCount} tagihan
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="border-red-200/60 bg-red-50/30 shadow-sm">
-            <CardContent className="pt-4 pb-4 text-center">
-              <p className="text-xs text-red-600 mb-1">Belum Lunas</p>
-              <p className="text-lg font-bold text-red-700">
-                {formatRupiah(unpaidAmount)}
-              </p>
-              <p className="text-xs text-red-600/70 mt-0.5">
-                {unpaidCount} tagihan
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        <dl className="summary-strip">
+          <div><dt>Total tagihan</dt><dd>{formatRupiah(totalAmount)}</dd><dd>{bills.length} tagihan</dd></div>
+          <div><dt>Sudah dibayar</dt><dd>{formatRupiah(paidAmount)}</dd><dd>{paidCount} tagihan</dd></div>
+          <div><dt>Belum dibayar</dt><dd>{formatRupiah(unpaidAmount)}</dd><dd>{unpaidCount} tagihan</dd></div>
+        </dl>
       )}
 
       {/* Bills table */}
-      <Card className="border-border/60 shadow-sm">
-        <CardContent className="pt-5">
+      <Card className="overflow-hidden">
+        <CardContent className="py-0">
           {loading ? (
             <div className="space-y-3">
               {[1, 2, 3, 4].map((i) => (
@@ -488,16 +391,16 @@ export default function BillingListPage() {
               </div>
             </div>
           ) : (
-            <div className="overflow-x-auto -mx-2">
-              <Table>
+            <div className="table-wrap bill-records">
+              <Table aria-label="Daftar tagihan">
                 <TableHeader>
                   <TableRow className="border-border/60">
                     <TableHead className="w-12 text-center">
                       <input
-                        type="checkbox"
+                        id="select-all-unpaid" type="checkbox" aria-label="Pilih semua tagihan belum lunas" disabled={!unpaidCount}
                         className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
                         checked={
-                          bills.length > 0 &&
+                          bills.some(b => b.status === "unpaid") &&
                           bills.filter((b) => b.status === "unpaid").every((b) => selectedBillIds.includes(b.id))
                         }
                         onChange={(e) => {
@@ -511,6 +414,7 @@ export default function BillingListPage() {
                           }
                         }}
                       />
+                      <label htmlFor="select-all-unpaid">Pilih semua yang belum lunas</label>
                     </TableHead>
                     <TableHead className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       Kamar
@@ -555,10 +459,10 @@ export default function BillingListPage() {
                           isSelected ? "bg-primary/5 hover:bg-primary/10" : ""
                         }`}
                       >
-                        <TableCell className="text-center w-12">
+                        <TableCell data-field="select" data-label="" className="text-center w-12">
                           {bill.status === "unpaid" ? (
                             <input
-                              type="checkbox"
+                              type="checkbox" aria-label={"Pilih tagihan " + (bill.room?.room_name ?? bill.room_id)}
                               className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
                               checked={isSelected}
                               onChange={(e) => {
@@ -575,34 +479,34 @@ export default function BillingListPage() {
                             <div className="w-4 h-4 mx-auto" />
                           )}
                         </TableCell>
-                        <TableCell className="font-semibold text-foreground">
+                        <TableCell data-field="room" data-label="Kamar" className="font-semibold text-foreground">
                           {bill.room?.room_name ?? bill.room_id}
                         </TableCell>
-                        <TableCell className="text-muted-foreground text-sm">
+                        <TableCell data-field="tenant" data-label="Penghuni" className="text-muted-foreground text-sm">
                           {bill.tenant_snapshot_name ?? "—"}
                         </TableCell>
-                        <TableCell className="text-center text-sm text-muted-foreground">
+                        <TableCell data-field="period" data-label="Periode" className="text-center text-sm text-muted-foreground">
                           {MONTH_NAMES[bill.month]}/{bill.year}
                         </TableCell>
-                        <TableCell className="text-center">
-                          <span className="font-mono text-xs text-muted-foreground">
+                        <TableCell data-field="meter" data-label="Meteran" className="text-center">
+                          <span className="text-muted-foreground">
                             {formatNumber(bill.meter_start)}
                           </span>
                           <span className="text-muted-foreground/40 mx-1">→</span>
-                          <span className="font-mono text-xs font-semibold text-foreground">
+                          <span className="font-semibold text-foreground">
                             {formatNumber(bill.meter_end)}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right text-sm text-muted-foreground">
+                        <TableCell data-field="usage" data-label="Pemakaian (kWh)" className="text-right text-sm text-muted-foreground">
                           {bill.kwh_used}
                         </TableCell>
-                        <TableCell className="text-right text-sm text-muted-foreground">
+                        <TableCell data-field="electric" data-label="Listrik" className="text-right text-sm text-muted-foreground">
                           {formatRupiah(electricCost)}
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-foreground">
+                        <TableCell data-field="total" data-label="Total" className="text-right font-semibold text-foreground">
                           {formatRupiah(bill.total_amount)}
                         </TableCell>
-                        <TableCell className="text-center">
+                        <TableCell data-field="status" data-label="Status" className="text-center">
                           {bill.status === "expired" ? (
                             <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium bg-muted text-muted-foreground border border-border/60">
                               Kedaluwarsa
@@ -624,11 +528,11 @@ export default function BillingListPage() {
                               ) : (
                                 <XCircle size={11} />
                               )}
-                              {bill.status === "paid" ? "Lunas" : "Belum"}
+                              {bill.status === "paid" ? "Lunas" : "Belum lunas"}
                             </button>
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-field="actions" data-label="">
                           <div className="flex items-center justify-center gap-1.5">
                             <Button
                               variant="outline"
@@ -638,7 +542,7 @@ export default function BillingListPage() {
                               className="h-7 px-2 text-xs gap-1 border-border/60 cursor-pointer"
                             >
                               <MessageSquare size={11} />
-                              Text
+                              Teks
                             </Button>
                             {bill.room?.active_tenant?.phone && (
                               <Button
@@ -661,6 +565,7 @@ export default function BillingListPage() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              aria-label="Hapus tagihan"
                               onClick={() => openDeleteDialog(bill)}
                               className="h-7 px-2 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 cursor-pointer"
                             >
@@ -694,7 +599,7 @@ export default function BillingListPage() {
             <Textarea
               value={generatedText}
               readOnly
-              className="min-h-60 font-mono text-sm resize-none bg-muted/30"
+              className="min-h-60 text-sm resize-none bg-muted/30"
               onClick={(e) => (e.target as HTMLTextAreaElement).select()}
             />
             <Button
@@ -743,11 +648,10 @@ export default function BillingListPage() {
 
       {/* Floating Action Bar for Bulk Paid */}
       {selectedBillIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-background border border-border shadow-2xl rounded-full px-6 py-3 flex items-center gap-4 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="billing-actions bg-card border">
           <span className="text-sm font-semibold text-foreground">
             {selectedBillIds.length} tagihan terpilih
           </span>
-          <div className="w-px h-5 bg-border" />
           <Button
             onClick={handleBulkMarkAsPaid}
             disabled={loading}

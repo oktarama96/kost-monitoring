@@ -7,7 +7,7 @@ export default function OwnerLayout({ children }: { children: React.ReactNode })
             <Navbar />
             {/* Offset for desktop sidebar (w-60) */}
             <main className="lg:pl-60">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+                <div className="page-frame page-body">
                     {children}
                 </div>
             </main>

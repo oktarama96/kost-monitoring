@@ -14,7 +14,7 @@
 | Authentication | NextAuth.js v5 (beta) | 5.x |
 | Password Hashing | bcryptjs | latest |
 | Database | PostgreSQL via Vercel Postgres (`@vercel/postgres`) | latest |
-| Fonts | Geist Sans, Geist Mono (Next.js font optimization) | latest |
+| Fonts | DM Sans variable (next/font, Latin, optical sizing) | latest |
 | Deployment | Vercel | — |
 
 ---
@@ -82,6 +82,7 @@ kost-app/
 │                   └── route.ts      # PATCH /api/admin/owners/[id], DELETE /api/admin/owners/[id]
 │
 ├── components/
+│   ├── BillingPeriod.tsx             # Shared month, year, reload and optional CSV controls
 │   ├── Navbar.tsx                    # Top nav (Client Component) — shows user info + logout
 │   ├── Providers.tsx                 # SessionProvider wrapper for NextAuth
 │   └── ui/                          # shadcn/ui primitives
@@ -426,7 +427,11 @@ interface OwnerWithKost extends User {
 
 ---
 
+The billing client keeps period-scoped drafts in React state, cancels stale loads with AbortController and merges created/updated bills by room ID after POST. No schema or endpoint changes.
+
 ## 9. Styling System
+
+Owner and admin layouts share page-frame and page-stack classes. The gutter, panel padding and section gap are CSS variables with mobile overrides. Shared shadcn data-slot styles in app/globals.css define controls, tables, dialogs and cards. The light theme pairs a warm neutral canvas with deep green navigation and lime selection. DashboardClient renders a CSS stacked bar comparison and occupancy ring with local month and status selections. Dashboard, billing list and admin reuse components/ui/table.tsx and shared data-slot typography. BillingPeriod is shared by both billing pages. Container queries adapt meter rows, bill records and admin records to the available width. Billing input uses a continuous list, directories use responsive grids and settings uses a two-column form on wide screens. Radix selects use popper placement.
 
 - **Tailwind CSS v4** with CSS custom properties.
 - **shadcn/ui** components — `neutral` base, `new-york` style variant.

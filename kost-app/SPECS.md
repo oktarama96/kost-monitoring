@@ -127,8 +127,9 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 
 - Scoped to the authenticated owner's kost.
 - Shows current month's billing summary: total billed, paid, unpaid.
-- Alerts for unpaid bills and rooms not yet billed.
-- Shows expired bills section.
+- One room table filters all, unpaid, unbilled, paid and expired records. Unpaid rows provide payment, copy and WhatsApp actions when available.
+- Select a month in the six-month chart to inspect paid and unpaid amounts. The chart excludes expired bills. The current-month summary includes them in total billed. Occupancy uses current active tenants.
+- DM Sans is used across the app. Tables use a common 14px type scale for numeric and text values, with tabular digits. Page margins adapt to screen width, with 16px mobile gutters and aligned panel headings and table edges.
 - Displays tenant name from `tenant_snapshot_name` (not from rooms table).
 - Server-rendered (`force-dynamic`).
 
@@ -152,8 +153,14 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 - Displays `tenant_snapshot_name` (active tenant name at billing time).
 - `paid` bills are read-only. `expired` bills cannot be re-billed.
 
+- Filter unbilled rooms, including vacant rooms. Edited rows remain visible. Enter advances through enabled meter fields, then focuses the batch action without submitting.
+- The sticky summary totals valid edited bills. Review incomplete readings before saving. A single save preserves other drafts. Period changes and manual reload prompt before discarding edits. Drafts live only on this page.
+
+- Both billing pages share month, year and refresh controls. Meter entry uses side-by-side readings with the amount and save action below on narrow screens.
+
 ### 5.5 Billing List (`/billing-list`)
 
+- Narrow layouts show labeled bill records with the same actions as the desktop table. Changing the period clears the bulk selection.
 - Filter by month/year. Shows summary strip: total, paid, unpaid amounts.
 - Status badges: Lunas (green), Belum Lunas (red), Kedaluwarsa (grey/disabled).
 - Toggle `paid` ↔ `unpaid` (disabled for `expired`).

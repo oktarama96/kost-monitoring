@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="min-h-screen bg-background">
             {/* Admin header */}
             <header className="bg-sidebar border-b border-sidebar-border sticky top-0 z-40">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-14">
+                <div className="page-frame flex items-center justify-between h-14">
                     {/* Brand */}
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-sm">
@@ -55,7 +55,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 </div>
             </header>
 
-            <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+            <main className="page-frame page-body">
                 {children}
             </main>
         </div>

@@ -126,7 +126,7 @@ export default function AdminPage() {
     const totalRooms = owners.reduce((sum, o) => sum + (o.room_count ?? 0), 0);
 
     return (
-        <div className="space-y-6">
+        <div className="page-stack">
             {/* Page header */}
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
@@ -157,7 +157,7 @@ export default function AdminPage() {
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="stat-row">
                 <Card className="border-border/60 shadow-sm">
                     <CardContent className="pt-5 pb-4 flex items-center gap-4">
                         <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center shrink-0">
@@ -210,7 +210,7 @@ export default function AdminPage() {
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto -mx-2">
+                        <div className="table-wrap owner-records">
                             <Table>
                                 <TableHeader>
                                     <TableRow className="border-border/60">
@@ -226,22 +226,22 @@ export default function AdminPage() {
                                 <TableBody>
                                     {owners.map((owner) => (
                                         <TableRow key={owner.id} className="border-border/40 hover:bg-muted/30 transition-colors">
-                                            <TableCell className="font-semibold text-foreground">{owner.name}</TableCell>
-                                            <TableCell className="text-muted-foreground text-sm">{owner.email}</TableCell>
-                                            <TableCell className="text-muted-foreground text-sm">{owner.kost_name ?? "—"}</TableCell>
-                                            <TableCell className="text-muted-foreground text-sm max-w-40 truncate">{owner.kost_address ?? "—"}</TableCell>
-                                            <TableCell className="text-center">
+                                            <TableCell data-label="Nama" className="font-semibold text-foreground">{owner.name}</TableCell>
+                                            <TableCell data-label="Email" className="text-muted-foreground text-sm">{owner.email}</TableCell>
+                                            <TableCell data-label="Nama kost" className="text-muted-foreground text-sm">{owner.kost_name ?? "—"}</TableCell>
+                                            <TableCell data-label="Alamat" className="text-muted-foreground text-sm max-w-40 truncate">{owner.kost_address ?? "—"}</TableCell>
+                                            <TableCell data-label="Kamar" className="text-center">
                                                 <Badge variant="secondary" className="text-xs">
                                                     {owner.room_count} kamar
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell className="text-muted-foreground text-sm">{formatDate(owner.created_at)}</TableCell>
-                                            <TableCell>
+                                            <TableCell data-label="Terdaftar" className="text-muted-foreground text-sm">{formatDate(owner.created_at)}</TableCell>
+                                            <TableCell data-label="Aksi">
                                                 <div className="flex items-center justify-center gap-1">
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
-                                                        onClick={() => openEdit(owner)}
+                                                        aria-label="Edit penyedia" onClick={() => openEdit(owner)}
                                                         className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                                                     >
                                                         <Pencil size={13} />
@@ -249,7 +249,7 @@ export default function AdminPage() {
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
-                                                        onClick={() => { setTargetOwner(owner); setDeleteDialog(true); }}
+                                                        aria-label="Hapus penyedia" onClick={() => { setTargetOwner(owner); setDeleteDialog(true); }}
                                                         className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
                                                     >
                                                         <Trash2 size={13} />

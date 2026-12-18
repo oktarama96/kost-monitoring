@@ -3,14 +3,12 @@
 import { useState } from "react";
 import { Room, Bill, Kost, Tenant } from "@/lib/types";
 import { formatRupiah, MONTH_NAMES, generateBillText } from "@/lib/helpers";
-import {
-  Card, CardContent, CardDescription, CardHeader, CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
-  Wallet, BedDouble, AlertCircle, CheckCircle2, Clock,
-  TrendingUp, ArrowRight, RefreshCw, MessageSquare, Copy,
+  Plus, Check,
+  ArrowRight, RefreshCw, MessageSquare, Copy,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -148,22 +146,22 @@ export default function DashboardClient({
     }
   }
 
-  // Calculate last 6 months data for the SVG bar chart
+  // Calculate last 6 months data for the monthly comparison
   const getLast6MonthsData = () => {
     const data = [];
-    const now = new Date();
+
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const d = new Date(currentYear, currentMonth - 1 - i, 1);
       const m = d.getMonth() + 1;
       const y = d.getFullYear();
-      
+
       const monthBills = bills.filter((b) => b.month === m && b.year === y);
       const paid = monthBills.filter((b) => b.status === "paid").reduce((sum, b) => sum + b.total_amount, 0);
       const unpaid = monthBills.filter((b) => b.status === "unpaid").reduce((sum, b) => sum + b.total_amount, 0);
       const total = paid + unpaid;
 
       data.push({
-        monthName: MONTH_NAMES[m].slice(0, 3),
+        monthName: MONTH_NAMES[m].slice(0, 3), label: MONTH_NAMES[m] + " " + y,
         paid,
         unpaid,
         total,
@@ -173,533 +171,143 @@ export default function DashboardClient({
   };
 
   const chartData = getLast6MonthsData();
-  const maxChartVal = Math.max(...chartData.map((d) => d.total), 500000); // at least 500k scale
-
-  const statusConfig: Record<string, { label: string; className: string }> = {
-    paid: { label: "Lunas", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-    unpaid: { label: "Belum Lunas", className: "bg-red-50 text-red-700 border-red-200" },
-    expired: { label: "Kedaluwarsa", className: "bg-muted text-muted-foreground border-border" },
-  };
+  const [selected, setSelected] = useState(5);
+  const [filter, setFilter] = useState("all");
+  const peak = Math.max(1, ...chartData.map(d => d.total));
+  const detail = chartData[selected];
+  const period = MONTH_NAMES[currentMonth] + " " + currentYear;
+  const statuses = { paid: "Lunas", unpaid: "Belum lunas", expired: "Kedaluwarsa" };
+  const filters = [
+    ["all", "Semua", currentMonthBills.length + unbilledRooms.length],
+    ["unpaid", "Belum lunas", unpaidBills.length],
+    ["missing", "Belum ditagih", unbilledRooms.length],
+    ["paid", "Lunas", paidBills.length],
+    ["expired", "Kedaluwarsa", expiredBills.length],
+  ] as const;
+  const rows = [
+    ...currentMonthBills.map(bill => ({
+      bill, room: initialRooms.find(r => r.id === bill.room_id),
+    })),
+    ...unbilledRooms.map(room => ({ room, bill: undefined })),
+  ].filter(({ bill }) => filter === "all" || (bill?.status ?? "missing") === filter);
 
   return (
-    <div className="space-y-8">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div className="page-stack">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">
-            {kost.name}
-          </p>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Ringkasan tagihan{" "}
-            <span className="font-semibold text-foreground">
-              {MONTH_NAMES[currentMonth]} {currentYear}
-            </span>
-          </p>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">{kost.name} · {period}</p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted px-3 py-1.5 rounded-full w-fit">
-          <TrendingUp size={12} className="text-primary" />
-          Tingkat pelunasan:{" "}
-          <span className="font-bold text-foreground">{collectionRate}%</span>
+        <Button asChild><Link href="/billing"><Plus /> Input tagihan</Link></Button>
+      </div>
+
+      <dl className="summary-strip">
+        {[
+          ["Total tagihan", formatRupiah(totalThisMonth), currentMonthBills.length + " tagihan"],
+          ["Sudah dibayar", formatRupiah(totalPaid), collectionRate + "% dari total"],
+          ["Belum dibayar", formatRupiah(totalUnpaid), unpaidBills.length + " tagihan"],
+        ].map(([label, value, caption]) => (
+          <div key={label}><dt>{label}</dt><dd>{value}</dd><dd>{caption}</dd></div>
+        ))}
+      </dl>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(15rem,1fr)]">
+        <Card className="report-panel">
+          <div className="flex flex-wrap justify-between gap-2">
+            <h2>Tagihan enam bulan terakhir</h2>
+            <div className="chart-key"><span>Lunas</span><span>Belum lunas</span></div>
+          </div>
+          <div className="month-chart">
+            {chartData.map((d, i) => (
+              <button type="button" key={d.label} aria-pressed={selected === i}
+                aria-label={d.label + ", lunas " + formatRupiah(d.paid) + ", belum lunas " + formatRupiah(d.unpaid)}
+                onClick={() => setSelected(i)} onFocus={() => setSelected(i)}>
+                <span>{d.monthName}</span>
+                <span className="bar-track">
+                  <span style={{ width: d.paid / peak * 100 + "%" }} />
+                  <span style={{ width: d.unpaid / peak * 100 + "%" }} />
+                </span>
+                <span>{formatRupiah(d.total)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="chart-detail" aria-live="polite">
+            <strong>{detail.label}</strong>
+            <span>Lunas {formatRupiah(detail.paid)}</span>
+            <span>Belum lunas {formatRupiah(detail.unpaid)}</span>
+          </p>
+        </Card>
+        <Card className="report-panel">
+          <div className="flex items-center justify-between">
+            <h2>Hunian kamar</h2>
+            <Link href="/rooms" className="flex items-center gap-1 text-primary font-semibold">Kelola <ArrowRight size={15} /></Link>
+          </div>
+          <div className="occupancy" style={{backgroundImage: "conic-gradient(var(--primary) " + occupancyRate + "%, var(--muted) 0)"}}>
+            <div><strong>{occupancyRate}%</strong>terisi</div>
+          </div>
+          <div className="flex justify-around border-t pt-4 text-muted-foreground">
+            <span>Terisi <strong className="text-foreground">{occupiedCount}</strong></span>
+            <span>Kosong <strong className="text-foreground">{vacantCount}</strong></span>
+          </div>
+        </Card>
+      </div>
+
+      <Card className="ledger">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5">
+          <h2>Tagihan per kamar</h2>
+          <Link className="flex items-center gap-1 text-sm text-primary font-semibold" href="/billing-list">
+            Daftar tagihan <ArrowRight size={15} />
+          </Link>
         </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total */}
-        <Card className="border-border/60 shadow-sm">
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-start justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Wallet className="h-4 w-4 text-primary" />
-              </div>
-              <span className="text-xs text-muted-foreground">{currentMonthBills.length} tagihan</span>
-            </div>
-            <p className="text-xl font-bold text-foreground">{formatRupiah(totalThisMonth)}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Total Tagihan Bulan Ini</p>
-          </CardContent>
-        </Card>
-
-        {/* Paid */}
-        <Card className="border-emerald-200/60 bg-emerald-50/30 shadow-sm">
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-start justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-100 flex items-center justify-center">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              </div>
-              <span className="text-xs text-emerald-600">{paidBills.length} kamar</span>
-            </div>
-            <p className="text-xl font-bold text-emerald-700">{formatRupiah(totalPaid)}</p>
-            <p className="text-xs text-emerald-600/80 mt-0.5">Sudah Lunas</p>
-          </CardContent>
-        </Card>
-
-        {/* Unpaid */}
-        <Card className="border-red-200/60 bg-red-50/30 shadow-sm">
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-start justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-red-100 flex items-center justify-center">
-                <AlertCircle className="h-4 w-4 text-red-600" />
-              </div>
-              <span className="text-xs text-red-600">{unpaidBills.length} kamar</span>
-            </div>
-            <p className="text-xl font-bold text-red-700">{formatRupiah(totalUnpaid)}</p>
-            <p className="text-xs text-red-600/80 mt-0.5">Belum Dibayar</p>
-          </CardContent>
-        </Card>
-
-        {/* Rooms */}
-        <Card className="border-border/60 shadow-sm">
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-start justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-blue-100 flex items-center justify-center">
-                <BedDouble className="h-4 w-4 text-blue-600" />
-              </div>
-              {expiredBills.length > 0 && (
-                <span className="text-xs text-amber-600">{expiredBills.length} kedaluwarsa</span>
-              )}
-            </div>
-            <p className="text-xl font-bold text-foreground">{initialRooms.length}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Total Kamar ({occupiedCount} terisi)</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* SVG Revenue Bar Chart */}
-        <Card className="shadow-sm border-border/60 lg:col-span-2">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <TrendingUp size={16} className="text-primary" />
-              Tren Pendapatan (6 Bulan Terakhir)
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Perbandingan tagihan Lunas vs Belum Lunas
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="relative h-[220px] w-full">
-              {/* Chart container */}
-              <svg className="w-full h-full" viewBox="0 0 600 220" preserveAspectRatio="none">
-                {/* Horizontal gridlines */}
-                {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
-                  const y = 20 + ratio * 150;
-                  const labelVal = maxChartVal * (1 - ratio);
-                  return (
-                    <g key={idx}>
-                      <line
-                        x1="50"
-                        y1={y}
-                        x2="580"
-                        y2={y}
-                        stroke="#e2e8f0"
-                        strokeWidth="1"
-                        strokeDasharray="4 4"
-                      />
-                      <text
-                        x="40"
-                        y={y + 4}
-                        fill="#94a3b8"
-                        fontSize="10"
-                        textAnchor="end"
-                        fontFamily="monospace"
-                      >
-                        {labelVal >= 1000000
-                          ? `${(labelVal / 1000000).toFixed(1)}M`
-                          : labelVal >= 1000
-                            ? `${Math.round(labelVal / 1000)}k`
-                            : labelVal}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* Bars group */}
-                {chartData.map((d, idx) => {
-                  const colWidth = 70;
-                  const gap = 15;
-                  const x = 70 + idx * (colWidth + gap);
-                  
-                  // Compute heights based on ratios
-                  const paidHeight = (d.paid / maxChartVal) * 150;
-                  const unpaidHeight = (d.unpaid / maxChartVal) * 150;
-
-                  const yPaid = 170 - paidHeight;
-                  const yUnpaid = yPaid - unpaidHeight;
-
-                  return (
-                    <g key={idx} className="group cursor-pointer">
-                      {/* Tooltip trigger elements */}
-                      <title>{`Total: ${formatRupiah(d.total)}\nLunas: ${formatRupiah(d.paid)}\nBelum: ${formatRupiah(d.unpaid)}`}</title>
-
-                      {/* Paid Bar (Emerald) */}
-                      {d.paid > 0 && (
-                        <rect
-                          x={x}
-                          y={yPaid}
-                          width={colWidth}
-                          height={paidHeight}
-                          fill="#10b981"
-                          rx="4"
-                          className="transition-all duration-300 hover:opacity-90"
-                        />
-                      )}
-
-                      {/* Unpaid Bar (Rose) */}
-                      {d.unpaid > 0 && (
-                        <rect
-                          x={x}
-                          y={yUnpaid}
-                          width={colWidth}
-                          height={unpaidHeight}
-                          fill="#f43f5e"
-                          rx="4"
-                          className="transition-all duration-300 hover:opacity-90"
-                        />
-                      )}
-
-                      {/* Month Label */}
-                      <text
-                        x={x + colWidth / 2}
-                        y="190"
-                        fill="#64748b"
-                        fontSize="11"
-                        fontWeight="600"
-                        textAnchor="middle"
-                      >
-                        {d.monthName}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-            {/* Chart Legend */}
-            <div className="flex justify-center gap-6 text-xs font-semibold mt-2">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-md bg-emerald-500 block" />
-                <span className="text-muted-foreground">Lunas</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-md bg-rose-500 block" />
-                <span className="text-muted-foreground">Belum Lunas</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* SVG Donut Occupancy Chart */}
-        <Card className="shadow-sm border-border/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <BedDouble size={16} className="text-blue-600" />
-              Okupansi Kamar
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Rasio kamar terisi saat ini
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4 flex flex-col items-center justify-center">
-            <div className="relative w-40 h-40 flex items-center justify-center">
-              {/* SVG circular donut chart */}
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="#f1f5f9"
-                  strokeWidth="10"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="#3b82f6"
-                  strokeWidth="10"
-                  strokeDasharray={`${2 * Math.PI * 40}`}
-                  strokeDashoffset={`${2 * Math.PI * 40 * (1 - occupancyRate / 100)}`}
-                  strokeLinecap="round"
-                  className="transition-all duration-500"
-                />
-              </svg>
-              {/* Central text indicator */}
-              <div className="absolute text-center">
-                <p className="text-2xl font-bold text-foreground">{occupancyRate}%</p>
-                <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Okupansi</p>
-              </div>
-            </div>
-
-            <div className="w-full space-y-2 mt-4 text-xs font-semibold">
-              <div className="flex items-center justify-between p-2 bg-muted/40 rounded-lg">
-                <span className="text-muted-foreground flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-                  Kamar Terisi
-                </span>
-                <span className="text-foreground font-bold">{occupiedCount} Kamar</span>
-              </div>
-              <div className="flex items-center justify-between p-2 bg-muted/40 rounded-lg">
-                <span className="text-muted-foreground flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
-                  Kamar Kosong
-                </span>
-                <span className="text-foreground font-bold">{vacantCount} Kamar</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Alert panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Unpaid rooms list with Quick Actions */}
-        <Card className="shadow-sm border-border/60">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
-                Belum Bayar Bulan Ini
-              </CardTitle>
-              {unpaidBills.length > 0 && (
-                <Badge variant="destructive" className="text-xs font-bold">
-                  {unpaidBills.length}
-                </Badge>
-              )}
-            </div>
-            <CardDescription className="text-xs">
-              Kamar yang tagihannya belum dilunasi
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {unpaidBills.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 gap-2">
-                <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                  <CheckCircle2 className="text-emerald-500" size={20} />
-                </div>
-                <p className="text-sm font-semibold text-emerald-600">Semua tagihan lunas!</p>
-              </div>
-            ) : (
-              <ul className="space-y-3">
-                {unpaidBills.map((bill) => {
-                  const room = initialRooms.find((r) => r.id === bill.room_id);
-                  const isToggling = togglingId === bill.id;
-                  return (
-                    <li
-                      key={bill.id}
-                      className="flex items-center justify-between p-3 rounded-xl border border-red-100 bg-red-50/20 hover:bg-red-50/40 transition-colors"
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="text-sm font-bold text-foreground truncate">
-                          {room?.room_name ?? bill.room_id}
-                        </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {bill.tenant_snapshot_name ?? "—"}
-                        </p>
-                        <p className="text-xs font-semibold text-red-600 mt-1">
-                          {formatRupiah(bill.total_amount)}
-                        </p>
-                      </div>
-                      
-                      {/* Action buttons (Tandai Lunas, WhatsApp & Salin Teks) */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {room && (
-                          <>
-                            <Button
-                              onClick={() => handleCopyText(bill, room)}
-                              variant="outline"
-                              size="sm"
-                              className="h-8 w-8 p-0 border-border text-muted-foreground hover:bg-muted cursor-pointer"
-                              title="Salin teks tagihan"
-                            >
-                              <Copy size={13} />
-                            </Button>
-                            {room.active_tenant?.phone && (
-                              <Button
-                                onClick={() => handleSendWhatsApp(bill, room)}
-                                variant="outline"
-                                size="sm"
-                                className="h-8 w-8 p-0 border-emerald-200 text-emerald-700 hover:bg-emerald-50 bg-emerald-50/20 cursor-pointer"
-                                title="Kirim pesan WhatsApp"
-                              >
-                                <MessageSquare size={13} />
-                              </Button>
-                            )}
-                          </>
-                        )}
-                        <Button
-                          onClick={() => handleMarkAsPaid(bill.id)}
-                          disabled={isToggling}
-                          size="sm"
-                          className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium cursor-pointer"
-                        >
-                          {isToggling ? (
-                            <RefreshCw size={12} className="animate-spin" />
-                          ) : (
-                            "Lunas"
-                          )}
+        <div className="ledger-filters">
+          {filters.map(([id, label, count]) => (
+            <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+              {label} <span>{count}</span>
+            </button>
+          ))}
+        </div>
+        {filter === "expired" && <p className="px-5 text-sm">Tagihan belum lunas saat penghuni keluar.</p>}
+        <Table aria-label={"Tagihan " + period}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Kamar</TableHead>
+              <TableHead>Penghuni</TableHead>
+              <TableHead className="text-right">kWh</TableHead>
+              <TableHead className="text-right">Tagihan</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Tindakan</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(({ bill, room }) => (
+              <TableRow key={bill?.id ?? room?.id}>
+                <TableCell>{room?.room_name ?? bill?.room_id}</TableCell>
+                <TableCell>{(bill ? bill.tenant_snapshot_name : room?.active_tenant?.name) ?? "—"}</TableCell>
+                <TableCell className="text-right">{bill?.kwh_used ?? "—"}</TableCell>
+                <TableCell className="text-right">{bill ? formatRupiah(bill.total_amount) : "—"}</TableCell>
+                <TableCell>
+                  <span className="bill-state" data-status={bill?.status}>
+                    {bill ? statuses[bill.status] : "Belum ditagih"}
+                  </span>
+                </TableCell>
+                <TableCell className="text-right">
+                  {!bill ? <Link className="text-primary underline" href="/billing">Input meter</Link> :
+                    bill.status === "unpaid" ? (
+                      <div className="flex justify-end gap-1">
+                        {room && <Button variant="ghost" size="icon" aria-label="Salin tagihan" title="Salin tagihan" onClick={() => handleCopyText(bill, room)}><Copy /></Button>}
+                        {room?.active_tenant?.phone && <Button variant="ghost" size="icon" aria-label="Kirim WhatsApp" title="Kirim WhatsApp" onClick={() => handleSendWhatsApp(bill, room)}><MessageSquare /></Button>}
+                        <Button variant="outline" size="sm" disabled={!!togglingId} onClick={() => handleMarkAsPaid(bill.id)}>
+                          {togglingId === bill.id ? <RefreshCw className="animate-spin" /> : <Check />} Tandai lunas
                         </Button>
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Unbilled rooms */}
-        <Card className="shadow-sm border-border/60">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                Belum Ada Tagihan
-              </CardTitle>
-              {unbilledRooms.length > 0 && (
-                <Badge className="text-xs bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100 font-bold">
-                  {unbilledRooms.length}
-                </Badge>
-              )}
-            </div>
-            <CardDescription className="text-xs">
-              Kamar yang belum di-input tagihan bulan ini
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {unbilledRooms.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 gap-2">
-                <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                  <CheckCircle2 className="text-emerald-500" size={20} />
-                </div>
-                <p className="text-sm font-semibold text-emerald-600">Semua kamar sudah di-input!</p>
-              </div>
-            ) : (
-              <ul className="space-y-2.5">
-                {unbilledRooms.map((room) => (
-                  <li
-                    key={room.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-amber-100 bg-amber-50/20"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-foreground">{room.room_name}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {room.active_tenant ? `Penyewa: ${room.active_tenant.name}` : "Kosong"}
-                      </p>
-                    </div>
-                    <Link
-                      href="/billing"
-                      className="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline underline-offset-2 bg-primary/10 px-2.5 py-1.5 rounded-lg"
-                    >
-                      Input <ArrowRight size={12} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Bills table */}
-      {currentMonthBills.length > 0 && (
-        <Card className="shadow-sm border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">
-              Semua Tagihan — {MONTH_NAMES[currentMonth]} {currentYear}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto -mx-2">
-              <table className="w-full text-sm min-w-[520px]">
-                <thead>
-                  <tr className="border-b border-border/60">
-                    <th className="pb-3 px-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Kamar
-                    </th>
-                    <th className="pb-3 px-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Penyewa
-                    </th>
-                    <th className="pb-3 px-2 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      kWh
-                    </th>
-                    <th className="pb-3 px-2 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Total
-                    </th>
-                    <th className="pb-3 px-2 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40">
-                  {currentMonthBills.map((bill) => {
-                    const room = initialRooms.find((r) => r.id === bill.room_id);
-                    const sc = statusConfig[bill.status];
-                    return (
-                      <tr key={bill.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 px-2 font-medium text-foreground">
-                          {room?.room_name ?? bill.room_id}
-                        </td>
-                        <td className="py-3 px-2 text-muted-foreground">
-                          {bill.tenant_snapshot_name ?? "—"}
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-muted-foreground">
-                          {bill.kwh_used}
-                        </td>
-                        <td className="py-3 px-2 text-right font-semibold text-foreground">
-                          {formatRupiah(bill.total_amount)}
-                        </td>
-                        <td className="py-3 px-2 text-center">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${sc.className}`}
-                          >
-                            {sc.label}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Expired bills */}
-      {expiredBills.length > 0 && (
-        <Card className="shadow-sm border-border/60 bg-muted/20">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-muted-foreground">
-              <Clock size={14} /> Tagihan Kedaluwarsa
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Tagihan ini dibuat saat masih ada penghuni, namun belum dilunasi ketika penghuni pindah keluar.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1.5">
-              {expiredBills.map((bill) => {
-                const room = initialRooms.find((r) => r.id === bill.room_id);
-                return (
-                  <li
-                    key={bill.id}
-                    className="flex justify-between items-center text-sm text-muted-foreground py-2 border-b border-border/40 last:border-0"
-                  >
-                    <span>
-                      {room?.room_name} — {bill.tenant_snapshot_name ?? "—"}
-                    </span>
-                    <span className="font-medium text-foreground">
-                      {formatRupiah(bill.total_amount)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
+                    ) : "—"}
+                </TableCell>
+              </TableRow>
+            ))}
+            {!rows.length && <TableRow><TableCell colSpan={6} className="text-center">Tidak ada kamar dalam kategori ini.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </Card>
     </div>
   );
 }

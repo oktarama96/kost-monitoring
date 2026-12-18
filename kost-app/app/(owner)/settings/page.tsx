@@ -84,7 +84,7 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div className="page-stack">
         <div className="h-8 bg-muted rounded w-48 animate-pulse" />
         <div className="h-64 bg-muted rounded-xl animate-pulse" />
         <div className="h-64 bg-muted rounded-xl animate-pulse" />
@@ -93,7 +93,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="page-stack">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
@@ -114,15 +114,15 @@ export default function SettingsPage() {
         </Button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="settings-grid">
         {/* Kost Info */}
         <Card className="border-border/60 shadow-sm">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
               <Building2 size={15} className="text-primary" />
               Informasi Kost
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-sm">
               Nama dan alamat kost yang akan ditampilkan di dashboard
             </CardDescription>
           </CardHeader>
@@ -157,11 +157,11 @@ export default function SettingsPage() {
         {/* Bank Details */}
         <Card className="border-border/60 shadow-sm">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
               <CreditCard size={15} className="text-primary" />
               Detail Pembayaran
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-sm">
               Informasi rekening yang akan ditampilkan di bagian bawah teks tagihan
             </CardDescription>
           </CardHeader>
@@ -207,10 +207,10 @@ export default function SettingsPage() {
             {/* Preview */}
             {(form.bank_account_holder || form.bank_name || form.bank_account_number) && (
               <div className="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">
+                <p className="text-sm font-semibold text-muted-foreground uppercase tracking-widest mb-2">
                   Preview di teks tagihan
                 </p>
-                <p className="text-xs font-mono text-foreground whitespace-pre-line">
+                <p className="text-sm text-foreground whitespace-pre-line">
                   {[
                     form.bank_account_holder,
                     form.bank_name,

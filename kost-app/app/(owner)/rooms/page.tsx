@@ -228,7 +228,7 @@ export default function RoomsPage() {
   const occupiedCount = rooms.filter((r) => r.active_tenant).length;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
@@ -254,7 +254,7 @@ export default function RoomsPage() {
 
       {/* Room grid */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="directory grid gap-4">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse border-border/60">
               <CardHeader>
@@ -287,7 +287,7 @@ export default function RoomsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+        <div className="directory grid gap-4 items-start">
           {rooms.map((room) => {
             const tenant = room.active_tenant;
             const hasHistory = expandedHistory[room.id];
@@ -320,19 +320,19 @@ export default function RoomsPage() {
                 <CardContent className="space-y-3 flex-1 flex flex-col">
                   {/* Tenant info */}
                   {tenant ? (
-                    <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-1.5">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
-                        <div className="w-6 h-6 rounded-full bg-blue-200 flex items-center justify-center text-blue-700 text-xs font-bold">
+                    <div className="rounded-xl bg-muted p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <div className="w-6 h-6 rounded-full bg-accent flex items-center justify-center text-primary text-xs font-bold">
                           {tenant.name[0]?.toUpperCase()}
                         </div>
                         {tenant.name}
                       </div>
                       {tenant.phone && (
-                        <div className="flex items-center gap-1.5 text-xs text-blue-600">
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           <Phone size={11} /> {tenant.phone}
                         </div>
                       )}
-                      <div className="flex items-center gap-1.5 text-xs text-blue-600">
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <CalendarDays size={11} /> Masuk: {formatDate(tenant.check_in_date)}
                       </div>
                     </div>
@@ -343,7 +343,7 @@ export default function RoomsPage() {
                   )}
 
                   {/* Pricing */}
-                  <div className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-2">
+                  <div className="py-2 space-y-3">
                     {[
                       { icon: Banknote, label: "Harga Kamar", value: formatRupiah(room.base_price) },
                       { icon: Banknote, label: "Iuran Bulanan", value: formatRupiah(room.monthly_fee) },
@@ -359,7 +359,7 @@ export default function RoomsPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex gap-2 mt-auto">
+                  <div className="flex flex-wrap gap-2 mt-auto">
                     {tenant ? (
                       <Button
                         variant="outline"

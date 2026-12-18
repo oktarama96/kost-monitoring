@@ -300,7 +300,7 @@ export default function TenantsPage() {
   const vacantRooms = getVacantRooms();
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
@@ -322,7 +322,7 @@ export default function TenantsPage() {
       </div>
 
       {/* Stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="stat-row">
         <Card className="border-border/60 shadow-xs">
           <CardContent className="flex items-center gap-4 py-5">
             <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
@@ -363,7 +363,7 @@ export default function TenantsPage() {
       {/* Search & filters */}
       <div className="flex flex-col md:flex-row md:items-center gap-3">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Cari penghuni, kamar, atau nomor HP..."
             value={searchTerm}
@@ -371,7 +371,7 @@ export default function TenantsPage() {
             className="pl-9"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {[
             { id: "all", label: "Semua" },
             { id: "active", label: "Aktif" },
@@ -382,7 +382,7 @@ export default function TenantsPage() {
               variant={statusFilter === f.id ? "default" : "outline"}
               onClick={() => setStatusFilter(f.id as "all" | "active" | "inactive")}
               size="sm"
-              className="text-xs rounded-full font-medium"
+              className="text-sm rounded-full font-medium"
             >
               {f.label}
             </Button>
@@ -392,7 +392,7 @@ export default function TenantsPage() {
 
       {/* Main tenants display */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="directory grid gap-4">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse border-border/60">
               <CardHeader className="flex flex-row items-center gap-3 pb-3">
@@ -424,7 +424,7 @@ export default function TenantsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="directory grid gap-4">
           {filteredTenants.map((t) => {
             const isActive = !t.check_out_date;
             const initials = t.name
@@ -450,7 +450,7 @@ export default function TenantsPage() {
                         {initials}
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-foreground truncate">{t.name}</h4>
+                        <h4 className="text-base font-semibold text-foreground break-words">{t.name}</h4>
                         <p className="text-xs text-muted-foreground">Kamar: <span className="font-semibold text-foreground">{t.room_name}</span></p>
                       </div>
                     </div>
