@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="min-h-screen bg-background">
             {/* Admin header */}
             <header className="bg-sidebar border-b border-sidebar-border sticky top-0 z-40">
-                <div className="page-frame flex items-center justify-between h-14">
+                <div className="page-frame flex items-center justify-between h-18">
                     {/* Brand */}
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-sm">
@@ -20,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                             <span className="font-bold text-sidebar-foreground text-sm tracking-tight">
                                 KostManager
                             </span>
-                            <span className="flex items-center gap-1 text-xs font-semibold text-violet-300 bg-violet-500/20 px-2 py-0.5 rounded-full border border-violet-500/30">
+                            <span className="flex items-center gap-1 text-xs font-semibold text-white bg-white/10 px-2 py-0.5 rounded-full border border-white/20">
                                 <Shield size={10} />
                                 Admin
                             </span>
@@ -44,7 +44,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                             }}
                         >
                             <button
-                                type="submit"
+                                type="submit" aria-label="Keluar"
                                 className="flex items-center gap-1.5 text-xs text-sidebar-foreground/60 hover:text-red-400 transition-colors px-3 py-2 rounded-lg hover:bg-red-500/10 border border-transparent hover:border-red-500/20"
                             >
                                 <LogOut size={13} />

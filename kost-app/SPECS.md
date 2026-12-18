@@ -128,20 +128,22 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 - Scoped to the authenticated owner's kost.
 - Shows current month's billing summary: total billed, paid, unpaid.
 - One room table filters all, unpaid, unbilled, paid and expired records. Unpaid rows provide payment, copy and WhatsApp actions when available.
-- Select a month in the six-month chart to inspect paid and unpaid amounts. The chart excludes expired bills. The current-month summary includes them in total billed. Occupancy uses current active tenants.
+- Select a month in the six-month chart to inspect paid and unpaid amounts. The chart excludes expired bills. The current-month summary includes them in total billed. Occupancy uses current active tenants. The room map links to individual room records.
 - DM Sans is used across the app. Tables use a common 14px type scale for numeric and text values, with tabular digits. Page margins adapt to screen width, with 16px mobile gutters and aligned panel headings and table edges.
 - Displays tenant name from `tenant_snapshot_name` (not from rooms table).
 - Server-rendered (`force-dynamic`).
 
 ### 5.3 Room Management (`/rooms`)
 
+- Rooms and tenants each load one owner-scoped directory snapshot. Vacant rooms remain available without a tenant record. Active stays precede completed stays, with the newest check-ins first. Off-screen records remain accessible through keyboard navigation and browser search.
+
 - CRUD for rooms within the owner's kost.
-- Each room card shows:
+- Room records can be searched by room or current tenant and filtered to vacancies. Each record shows:
   - Room name, pricing details
   - **Active tenant info** (name, phone, check-in date) if occupied
-  - Occupancy badge: "Dihuni" / "Kosong"
+  - Occupancy badge: "Terisi" / "Kosong"
   - Actions: Edit room details, Check-out tenant, Check-in new tenant, Delete room
-- **Tenant history toggle**: Expandable list of all past tenants for a room (custom toggle button, not shadcn accordion).
+- Past stays with dates are visible directly under each room.
 - **Add Room dialog**: Optional initial tenant section (name, phone, check-in date).
 - **Checkout dialog**: Input for departure date (default today) + optional notes. Expires unpaid bills automatically.
 - **Check-in dialog**: Name, phone, check-in date (default today).
@@ -157,10 +159,13 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 - The sticky summary totals valid edited bills. Review incomplete readings before saving. A single save preserves other drafts. Period changes and manual reload prompt before discarding edits. Drafts live only on this page.
 
 - Saving readings shows progress on the active room or batch button. The bill list shows progress for deletion and bulk payment updates.
-- Both billing pages share month, year and refresh controls. Meter entry uses side-by-side readings with the amount and save action below on narrow screens.
+- Both billing pages show month and year buttons and a refresh action. Meter rows show rates inline and a save action for changed readings. Bill search narrows the visible selection scope and clears previous selections. Totals and export cover the period. Meter entry uses side-by-side readings with the amount and save action below on narrow screens.
+
+Meter input loads all current and prior readings together. Saving validates the batch before writing. Duplicate rooms, inaccessible rooms and locked bills are rejected. A bill locked concurrently is skipped and the editor retains its draft. No previous bill means the opening reading can be entered manually.
 
 ### 5.5 Billing List (`/billing-list`)
 
+- The list renders in groups of 50 as the user scrolls. Search and selection cover all matching records. Bulk payment updates only unpaid bills owned by the current kost.
 - Narrow layouts show labeled bill records with the same actions as the desktop table. Changing the period clears the bulk selection.
 - Filter by month/year. Shows summary strip: total, paid, unpaid amounts.
 - Status badges: Lunas (green), Belum Lunas (red), Kedaluwarsa (grey/disabled).
@@ -178,13 +183,15 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 
 ### 5.7 SuperAdmin Panel (`/admin`)
 
+- Search by name, email or kost. Counts summarize all accounts.
+
 - Separate layout from owner pages (independent of root layout).
-- Theme matches owner pages (white/slate/violet).
+- Theme matches owner pages (white/navy/cobalt).
 - **Owner table**: Lists all owner accounts with kost name, address, room count, registration date.
 - **Add owner**: Creates account + kost in one form (name, email, password, kost name, address).
 - **Edit owner**: Update name, email, password (optional), kost name, address.
 - **Delete owner**: Permanently deletes account + all associated data (cascade).
-- Stats cards: total owners, total rooms across all kosts.
+- Page heading shows total owners, total rooms across all kosts.
 
 ---
 
@@ -224,12 +231,13 @@ Pembayaran ke:
 | Label | Route | Description |
 |---|---|---|
 | Dashboard | `/` | Monthly summary and billing status |
-| Kelola Kamar | `/rooms` | Room + tenant management |
-| Input Tagihan | `/billing` | Monthly meter reading input |
-| Daftar Tagihan | `/billing-list` | Billing history and management |
+| Kamar | `/rooms` | Room + tenant management |
+| Penghuni | `/tenants` | Search and filter current and past stays |
+| Meter | `/billing` | Monthly meter reading input |
+| Tagihan | `/billing-list` | Billing history and management |
 | Pengaturan | `/settings` | Kost info + bank payment details |
 
-The navbar shows the logged-in user's name, avatar initials, and a logout dropdown.
+All six links and logout are directly accessible at every screen size. Only owner pages load the client session for navigation. Login and registration use a public courtyard illustration.
 
 ### SuperAdmin Navigation
 
@@ -263,5 +271,5 @@ A separate header at `/admin` (no Navbar). Shows "KostManager Admin" badge, user
 4. **Hardcoded bank details**: Payment info is embedded in `lib/helpers.ts`.
 5. **Single currency**: IDR only.
 6. **No automatic notifications**: System generates bill text but does not send messages.
-7. **Year range**: Billing input year dropdown shows only ±1 year from current.
+7. **Year range**: Billing year selector shows only ±1 year from current.
 8. **Node.js ≥ 20.9** required (Next.js 16 requirement).

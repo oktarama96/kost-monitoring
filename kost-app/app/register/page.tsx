@@ -62,58 +62,10 @@ export default function RegisterPage() {
     };
 
     return (
-        <div className="min-h-screen flex">
-            {/* Left panel — branding */}
-            <div className="brand-panel hidden lg:flex flex-col justify-between w-[420px] shrink-0 bg-sidebar px-10 py-12">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shadow-md">
-                        <Building2 className="h-5 w-5 text-primary-foreground" />
-                    </div>
-                    <span className="text-lg font-bold text-sidebar-foreground tracking-tight">
-                        KostManager
-                    </span>
-                </div>
-
-                <div className="space-y-4">
-                    <h2 className="text-3xl font-bold text-sidebar-foreground leading-snug">
-                        Mulai kelola kost<br />Anda hari ini
-                    </h2>
-                    <p className="text-sidebar-foreground/80 text-sm leading-relaxed">
-                        Daftarkan akun dan kost Anda dalam hitungan menit. Gratis selamanya
-                        untuk pengelola kost skala kecil hingga menengah.
-                    </p>
-                    <ul className="space-y-2 text-sm text-sidebar-foreground/80">
-                        {[
-                            "Catat meteran listrik per kamar",
-                            "Pantau status pembayaran real-time",
-                            "Generate teks tagihan otomatis",
-                        ].map((item) => (
-                            <li key={item} className="flex items-center gap-2">
-                                <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                                {item}
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs text-sidebar-foreground/75">
-                    <span>© {new Date().getFullYear()} KostManager</span>
-                    <span>·</span>
-                    <span>v1.0</span>
-                </div>
-            </div>
-
-            {/* Right panel — form */}
-            <div className="flex-1 flex items-center justify-center bg-background auth-frame">
+        <div className="auth-scene">
+            <div className="auth-frame">
                 <div className="w-full auth-form max-w-md space-y-7">
-                    {/* Mobile logo */}
-                    <div className="flex items-center gap-3 lg:hidden">
-                        <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center">
-                            <Building2 className="h-5 w-5 text-primary-foreground" />
-                        </div>
-                        <span className="text-lg font-bold text-foreground">KostManager</span>
-                    </div>
-
+                    <div className="wordmark"><Building2 />KostManager</div>
                     <div className="space-y-1.5">
                         <h1 className="text-2xl font-bold text-foreground">Buat akun baru</h1>
                         <p className="text-sm text-muted-foreground">

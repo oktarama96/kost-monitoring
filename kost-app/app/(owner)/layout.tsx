@@ -1,16 +1,15 @@
 import Navbar from "@/components/Navbar";
+import Providers from "@/components/Providers";
 
-// Layout untuk semua halaman pengelola kost
 export default function OwnerLayout({ children }: { children: React.ReactNode }) {
-    return (
-        <div className="min-h-screen bg-background">
-            <Navbar />
-            {/* Offset for desktop sidebar (w-60) */}
-            <main className="lg:pl-60">
-                <div className="page-frame page-body">
-                    {children}
-                </div>
-            </main>
-        </div>
-    );
+  return (
+    <Providers>
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <main>
+          <div className="page-frame page-body">{children}</div>
+        </main>
+      </div>
+    </Providers>
+  );
 }

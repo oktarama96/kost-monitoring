@@ -1,5 +1,5 @@
 import { sql } from "@vercel/postgres";
-import { Room, Bill, Tenant, Kost, User, DatabaseData, BillStatus } from "./types";
+import { Room, Bill, Tenant, Kost, User, MeterRow, RoomWithActiveTenant } from "./types";
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
@@ -24,7 +24,7 @@ export async function createUser(user: Omit<User, "created_at">): Promise<User> 
 export async function getKostByUserId(userId: string): Promise<Kost | null> {
   const { rows } = await sql<Kost>`
     SELECT id, user_id, name, address, bank_account_holder, bank_name, bank_account_number
-    FROM kosts WHERE user_id = ${userId} LIMIT 1
+    FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1
   `;
   return rows[0] ?? null;
 }
@@ -63,12 +63,43 @@ export async function updateKost(
 
 // ─── Rooms ───────────────────────────────────────────────────────────────────
 
-export async function getRooms(kostId: string): Promise<Room[]> {
-  const { rows } = await sql<Room>`
-    SELECT id, room_name, kost_id, base_price, monthly_fee, price_per_kwh
-    FROM rooms
-    WHERE kost_id = ${kostId}
-    ORDER BY room_name
+// Resolve the authenticated owner's property in the same statement as the data.
+export async function getDirectory(userId: string) {
+  const { rows } = await sql<{ room: Room | null; tenant: Tenant | null }>`
+    SELECT CASE WHEN r.id IS NOT NULL THEN to_jsonb(r) - 'created_at' END AS room,
+           CASE WHEN t.id IS NOT NULL THEN to_jsonb(t) - 'created_at' END AS tenant
+    FROM (SELECT id FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1) k
+    LEFT JOIN rooms r ON r.kost_id = k.id
+    LEFT JOIN tenants t ON t.room_id = r.id
+    ORDER BY r.room_name, r.id, t.check_out_date IS NULL DESC, t.check_in_date DESC, t.id DESC
+  `;
+  if (!rows.length) return null;
+  const rooms = new Map<string, RoomWithActiveTenant>();
+  const tenants: (Tenant & { room_name: string })[] = [];
+  for (const { room, tenant } of rows) {
+    if (!room) continue;
+    if (!rooms.has(room.id)) {
+      rooms.set(room.id, { ...room, active_tenant: tenant?.check_out_date ? null : tenant });
+    }
+    if (tenant) tenants.push({ ...tenant, room_name: room.room_name });
+  }
+  tenants.sort((a, b) => Number(!!a.check_out_date) - Number(!!b.check_out_date)
+    || b.check_in_date.localeCompare(a.check_in_date));
+  return { rooms: [...rooms.values()], tenants };
+}
+
+export async function getOwnerRooms(userId: string): Promise<RoomWithActiveTenant[]> {
+  const { rows } = await sql<RoomWithActiveTenant>`
+    SELECT DISTINCT ON (r.room_name, r.id)
+      r.id, r.room_name, r.kost_id, r.base_price, r.monthly_fee, r.price_per_kwh,
+      CASE WHEN t.id IS NOT NULL THEN json_build_object(
+        'id', t.id, 'room_id', t.room_id, 'name', t.name, 'phone', t.phone,
+        'check_in_date', t.check_in_date, 'check_out_date', t.check_out_date, 'notes', t.notes
+      ) END AS active_tenant
+    FROM rooms r
+    LEFT JOIN tenants t ON t.room_id = r.id AND t.check_out_date IS NULL
+    WHERE r.kost_id = (SELECT id FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1)
+    ORDER BY r.room_name, r.id, t.check_in_date DESC, t.id DESC
   `;
   return rows;
 }
@@ -240,80 +271,52 @@ export async function deleteTenant(tenantId: string, kostId: string): Promise<bo
 
 // ─── Bills ───────────────────────────────────────────────────────────────────
 
-type BillJoinRow = Bill & {
-  room_name: string;
-  kost_id: string;
-  base_price: number;
-  monthly_fee: number;
-  price_per_kwh: number;
-};
+type Period = { month: number; year: number };
 
-function reshapeBillRow(row: BillJoinRow): Bill & { room: Room } {
-  return {
-    id: row.id,
-    room_id: row.room_id,
-    month: Number(row.month),
-    year: Number(row.year),
-    meter_start: Number(row.meter_start),
-    meter_end: Number(row.meter_end),
-    kwh_used: Number(row.kwh_used),
-    total_amount: Number(row.total_amount),
-    status: row.status as BillStatus,
-    tenant_snapshot_name: row.tenant_snapshot_name,
-    room: {
-      id: row.room_id,
-      room_name: row.room_name,
-      kost_id: row.kost_id,
-      base_price: Number(row.base_price),
-      monthly_fee: Number(row.monthly_fee),
-      price_per_kwh: Number(row.price_per_kwh),
-    },
-  };
+async function getBillRows(userId: string, filters: Partial<Period> = {}) {
+  const { rows } = await sql<Bill>`
+    SELECT b.id, b.room_id, b.month, b.year, b.meter_start::float8, b.meter_end::float8,
+           b.kwh_used::float8, b.total_amount::float8, b.status, b.tenant_snapshot_name
+    FROM bills b JOIN rooms r ON r.id = b.room_id
+    WHERE r.kost_id = (SELECT id FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1)
+      AND b.year = COALESCE(${filters.year ?? null}::int, b.year)
+      AND b.month = COALESCE(${filters.month ?? null}::int, b.month)
+    ORDER BY b.year DESC, b.month DESC, r.room_name, r.id
+  `;
+  return rows;
 }
 
-export async function getBills(
-  kostId: string,
-  filters?: { month?: number; year?: number }
-): Promise<(Bill & { room: Room })[]> {
-  let rows: BillJoinRow[];
+export async function getOwnerBillListData(userId: string, filters?: Partial<Period>) {
+  const [rooms, bills] = await Promise.all([getOwnerRooms(userId), getBillRows(userId, filters)]);
+  return { rooms, bills };
+}
 
-  if (filters?.month && filters?.year) {
-    ({ rows } = await sql<BillJoinRow>`
-      SELECT
-        b.id, b.room_id, b.month, b.year,
-        b.meter_start, b.meter_end, b.kwh_used, b.total_amount, b.status, b.tenant_snapshot_name,
-        r.room_name, r.kost_id, r.base_price, r.monthly_fee, r.price_per_kwh
-      FROM bills b
-      JOIN rooms r ON r.id = b.room_id
-      WHERE r.kost_id = ${kostId}
-        AND b.month = ${filters.month} AND b.year = ${filters.year}
-      ORDER BY r.room_name
-    `);
-  } else if (filters?.year) {
-    ({ rows } = await sql<BillJoinRow>`
-      SELECT
-        b.id, b.room_id, b.month, b.year,
-        b.meter_start, b.meter_end, b.kwh_used, b.total_amount, b.status, b.tenant_snapshot_name,
-        r.room_name, r.kost_id, r.base_price, r.monthly_fee, r.price_per_kwh
-      FROM bills b
-      JOIN rooms r ON r.id = b.room_id
-      WHERE r.kost_id = ${kostId} AND b.year = ${filters.year}
-      ORDER BY b.year DESC, b.month DESC, r.room_name
-    `);
-  } else {
-    ({ rows } = await sql<BillJoinRow>`
-      SELECT
-        b.id, b.room_id, b.month, b.year,
-        b.meter_start, b.meter_end, b.kwh_used, b.total_amount, b.status, b.tenant_snapshot_name,
-        r.room_name, r.kost_id, r.base_price, r.monthly_fee, r.price_per_kwh
-      FROM bills b
-      JOIN rooms r ON r.id = b.room_id
-      WHERE r.kost_id = ${kostId}
-      ORDER BY b.year DESC, b.month DESC, r.room_name
-    `);
-  }
+export async function getOwnerBills(userId: string, filters?: Partial<Period>) {
+  const { rooms, bills } = await getOwnerBillListData(userId, filters);
+  const byId = new Map(rooms.map(room => [room.id, room]));
+  return bills.map(bill => ({ ...bill, room: byId.get(bill.room_id) }));
+}
 
-  return rows.map(reshapeBillRow);
+export async function getOwnerMeterRows(userId: string, { month, year }: Period, roomIds?: string[]) {
+  const { rows } = await sql<MeterRow | { room: null }>`
+    SELECT DISTINCT ON (r.room_name, r.id)
+      CASE WHEN r.id IS NOT NULL THEN json_build_object('id', r.id, 'room_name', r.room_name, 'kost_id', r.kost_id,
+        'base_price', r.base_price, 'monthly_fee', r.monthly_fee, 'price_per_kwh', r.price_per_kwh,
+        'active_tenant', CASE WHEN t.id IS NOT NULL THEN json_build_object('name', t.name) END
+      ) END AS room,
+      p.meter_end AS previous,
+      CASE WHEN b.id IS NOT NULL THEN to_jsonb(b) - 'created_at' END AS bill
+    FROM (SELECT id FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1) k
+    LEFT JOIN rooms r ON r.kost_id = k.id
+      AND (${!roomIds}::boolean OR r.id IN (SELECT jsonb_array_elements_text(${JSON.stringify(roomIds ?? [])}::jsonb)))
+    LEFT JOIN tenants t ON t.room_id = r.id AND t.check_out_date IS NULL
+    LEFT JOIN bills b ON b.room_id = r.id AND b.month = ${month} AND b.year = ${year}
+    LEFT JOIN bills p ON p.room_id = r.id AND p.month = ${month === 1 ? 12 : month - 1}
+      AND p.year = ${month === 1 ? year - 1 : year}
+    ORDER BY r.room_name, r.id, t.check_in_date DESC, t.id DESC
+  `;
+  // No owner yields zero rows. An empty property yields a single null room.
+  return rows.length ? rows.filter((row): row is MeterRow => row.room !== null) : null;
 }
 
 export async function getPrevMonthMeterEnd(
@@ -331,20 +334,32 @@ export async function getPrevMonthMeterEnd(
   return rows[0]?.meter_end ?? null;
 }
 
-export async function upsertBill(bill: Bill): Promise<Bill> {
+export async function upsertBills(kostId: string, bills: Bill[]) {
   const { rows } = await sql<Bill>`
     INSERT INTO bills (id, room_id, month, year, meter_start, meter_end, kwh_used, total_amount, status, tenant_snapshot_name)
-    VALUES (${bill.id}, ${bill.room_id}, ${bill.month}, ${bill.year}, ${bill.meter_start}, ${bill.meter_end}, ${bill.kwh_used}, ${bill.total_amount}, ${bill.status}, ${bill.tenant_snapshot_name ?? null})
+    SELECT x.id, x.room_id, x.month, x.year, x.meter_start, x.meter_end,
+           x.kwh_used, x.total_amount, 'unpaid', x.tenant_snapshot_name
+    FROM jsonb_populate_recordset(NULL::bills, ${JSON.stringify(bills)}::jsonb) x
+    JOIN rooms r ON r.id = x.room_id AND r.kost_id = ${kostId}
+    ORDER BY x.room_id
     ON CONFLICT (room_id, month, year) DO UPDATE SET
-      id                   = EXCLUDED.id,
-      meter_start          = EXCLUDED.meter_start,
-      meter_end            = EXCLUDED.meter_end,
-      kwh_used             = EXCLUDED.kwh_used,
-      total_amount         = EXCLUDED.total_amount,
+      meter_start = EXCLUDED.meter_start, meter_end = EXCLUDED.meter_end,
+      kwh_used = EXCLUDED.kwh_used, total_amount = EXCLUDED.total_amount,
       tenant_snapshot_name = EXCLUDED.tenant_snapshot_name
+    WHERE bills.status = 'unpaid'
     RETURNING id, room_id, month, year, meter_start, meter_end, kwh_used, total_amount, status, tenant_snapshot_name
   `;
-  return rows[0];
+  return rows;
+}
+
+export async function payBills(kostId: string, ids: string[]) {
+  const { rows } = await sql<{ id: string }>`
+    UPDATE bills b SET status = 'paid' FROM rooms r
+    WHERE b.room_id = r.id AND r.kost_id = ${kostId} AND b.status = 'unpaid'
+      AND b.id IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+    RETURNING b.id
+  `;
+  return rows.map(row => row.id);
 }
 
 export async function updateBillStatus(
@@ -364,19 +379,28 @@ export async function deleteBill(id: string): Promise<boolean> {
   return (rowCount ?? 0) > 0;
 }
 
-// ─── Legacy: untuk kompatibilitas dengan Dashboard (server component) ─────────
-
-export async function readData(kostId: string): Promise<DatabaseData> {
-  const [rooms, billRows] = await Promise.all([getRooms(kostId), getBills(kostId)]);
-  return {
-    rooms,
-    bills: billRows.map(({ room: _room, ...bill }) => bill),
-  };
+// Keep individual bills only for the editable month.
+export async function getOwnerDashboard(userId: string, period: Period) {
+  const { month, year } = period;
+  const first = new Date(year, month - 6, 1);
+  const [rooms, bills, history] = await Promise.all([
+    getOwnerRooms(userId),
+    getBillRows(userId, period),
+    sql<{ month: number; year: number; paid: number; unpaid: number }>`
+      SELECT b.month, b.year,
+        COALESCE(SUM(b.total_amount) FILTER (WHERE b.status = 'paid'), 0)::float8 AS paid,
+        COALESCE(SUM(b.total_amount) FILTER (WHERE b.status = 'unpaid'), 0)::float8 AS unpaid
+      FROM bills b JOIN rooms r ON r.id = b.room_id
+      WHERE r.kost_id = (SELECT id FROM kosts WHERE user_id = ${userId} ORDER BY id LIMIT 1)
+        AND (b.year, b.month) >= (${first.getFullYear()}::int, ${first.getMonth() + 1}::int)
+        AND (b.year, b.month) < (${year}::int, ${month}::int)
+      GROUP BY b.year, b.month
+    `,
+  ]);
+  return { rooms, bills, history: history.rows };
 }
 
-// ─── Admin ───────────────────────────────────────────────────────────────────
-
-export interface OwnerWithKost extends User {
+export interface OwnerWithKost extends Omit<User, "password_hash"> {
   kost_id: string | null;
   kost_name: string | null;
   kost_address: string | null;
@@ -386,7 +410,7 @@ export interface OwnerWithKost extends User {
 export async function getAllOwners(): Promise<OwnerWithKost[]> {
   const { rows } = await sql<OwnerWithKost>`
     SELECT
-      u.id, u.name, u.email, u.password_hash, u.role, u.created_at,
+      u.id, u.name, u.email, u.role, u.created_at,
       k.id        AS kost_id,
       k.name      AS kost_name,
       k.address   AS kost_address,

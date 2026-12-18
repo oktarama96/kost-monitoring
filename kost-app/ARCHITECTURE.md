@@ -24,12 +24,12 @@
 ```
 kost-app/
 ├── app/                              # Next.js App Router root
-│   ├── layout.tsx                    # Minimal root layout: HTML shell, Providers, Toaster (NO Navbar)
+│   ├── layout.tsx                    # Minimal root layout: HTML shell, Toaster (NO Navbar)
 │   ├── globals.css                   # Tailwind imports + CSS design tokens
 │   ├── favicon.ico
 │   │
 │   ├── (owner)/                      # Route group: owner-facing pages (requires login as owner)
-│   │   ├── layout.tsx                # Owner layout: wraps with Navbar + main container
+│   │   ├── layout.tsx                # Owner layout: wraps with Providers, Navbar and main container
 │   │   ├── page.tsx                  # Dashboard (Server Component, force-dynamic)
 │   │   ├── rooms/
 │   │   │   └── page.tsx              # Room + tenant management (Client Component)
@@ -70,7 +70,7 @@ kost-app/
 │       ├── kost/
 │       │   └── route.ts              # GET /api/kost, PATCH /api/kost (kost info + bank details)
 │       ├── bills/
-│       │   ├── route.ts              # GET /api/bills, POST /api/bills (upsert)
+│       │   ├── route.ts              # GET /api/bills, POST (batch upsert), PATCH (bulk payment)
 │       │   └── [id]/
 │       │       └── route.ts          # PATCH /api/bills/[id], DELETE /api/bills/[id]
 │       └── admin/
@@ -81,10 +81,11 @@ kost-app/
 │               └── [id]/
 │                   └── route.ts      # PATCH /api/admin/owners/[id], DELETE /api/admin/owners/[id]
 │
+├── public/courtyard.svg              # Authentication background
 ├── components/
 │   ├── BillingPeriod.tsx             # Shared month, year, reload and optional CSV controls
 │   ├── Navbar.tsx                    # Top nav (Client Component) — shows user info + logout
-│   ├── Providers.tsx                 # SessionProvider wrapper for NextAuth
+│   ├── Providers.tsx                 # Owner-only SessionProvider wrapper for NextAuth
 │   └── ui/                          # shadcn/ui primitives
 │       ├── badge.tsx, button.tsx, card.tsx, dialog.tsx
 │       ├── form.tsx, input.tsx, label.tsx, select.tsx, separator.tsx
@@ -100,6 +101,7 @@ kost-app/
 │   └── next-auth.d.ts                # Module augmentation: adds id + role to Session/JWT
 │
 ├── scripts/
+│   ├── performance.sql               # Optional indexes for owner and period queries
 │   ├── migrate.sql                   # PostgreSQL migration script (run manually in DB console)
 │   └── seed.ts                       # Database seeding script (npm run seed)
 │
@@ -246,6 +248,8 @@ CREATE TABLE bills (
 
 ---
 
+After the initial migration, scripts/performance.sql adds indexes on rooms by kost and name, tenants by room and stay dates, and bills by year, month and room. Run each concurrent index statement independently outside a transaction.
+
 ## 5. Authentication & Authorization
 
 ### NextAuth.js v5 (Credentials Provider)
@@ -258,7 +262,7 @@ CREATE TABLE bills (
 
 | Path | Rule |
 |---|---|
-| `/login`, `/register`, `/api/auth/*`, `/api/admin/setup` | Public (no auth required) |
+| `/login`, `/register`, `/courtyard.svg`, `/api/auth/*`, `/api/admin/setup` | Public (no auth required) |
 | `/admin/*`, `/api/admin/*` (except setup) | Requires `role === 'superadmin'` |
 | All other routes | Requires any authenticated session |
 | After login: `superadmin` | Redirect to `/admin` |
@@ -303,7 +307,8 @@ interface DatabaseData { rooms: Room[], bills: Bill[] }
 **Rooms:**
 | Function | Description |
 |---|---|
-| `getRooms(kostId)` | List rooms for a kost |
+| `getDirectory(userId)` | Rooms and tenant records in one read |
+| `getOwnerRooms(userId)` | List rooms with the latest active tenant per room |
 | `getRoomById(id)` | Get single room |
 | `createRoom(data)` | Create room |
 | `updateRoom(id, data)` | Update room |
@@ -320,21 +325,24 @@ interface DatabaseData { rooms: Room[], bills: Bill[] }
 **Bills:**
 | Function | Description |
 |---|---|
-| `getBills(kostId, filters?)` | List bills scoped by kost, with room join |
+| `getOwnerBills(userId, filters?)` | List bills scoped by kost, with room join |
 | `getPrevMonthMeterEnd(roomId, month, year)` | Fetch last meter_end for auto-fill |
-| `upsertBill(bill)` | INSERT ... ON CONFLICT DO UPDATE |
+| `getOwnerBillListData(userId, filters)` | Parallel room and bill reads, returned separately |
+| `getOwnerMeterRows(userId, period, roomIds?)` | One scoped query joins current and previous readings with rooms and occupants |
+| `upsertBills(kostId, bills)` | One parameterized recordset insert, updating only unpaid conflicts |
+| `payBills(kostId, ids)` | Update selected unpaid bills and return affected IDs |
 | `updateBillStatus(id, status)` | Toggle paid/unpaid (blocked for expired) |
 | `deleteBill(id)` | Delete a bill |
 
-**Dashboard (legacy helper):**
+**Dashboard:**
 | Function | Description |
 |---|---|
-| `readData(kostId)` | Returns `{ rooms, bills }` for the dashboard server component |
+| `getOwnerDashboard(userId, period)` | Loads rooms, current bills and five historical monthly totals concurrently |
 
 **Admin:**
 | Function | Description |
 |---|---|
-| `getAllOwners()` | List all owners with kost info and room count; returns `OwnerWithKost[]` |
+| `getAllOwners()` | List owners with property and room counts, omitting password hashes. Returns `OwnerWithKost[]` |
 | `hasSuperAdmin()` | Check if any superadmin exists |
 | `createOwnerUser(...)` | Create owner + kost in one call |
 | `updateOwnerUser(userId, data)` | Update owner + kost fields |
@@ -384,6 +392,7 @@ interface OwnerWithKost extends User {
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
+| `GET` | `/api/rooms?view=directory` | Owner | Rooms with active tenant and a separate list of current and historical stays |
 | `GET` | `/api/rooms` | Owner | List rooms with `active_tenant` |
 | `POST` | `/api/rooms` | Owner | Create room (+ optional initial tenant) |
 | `PUT` | `/api/rooms/[id]` | Owner | Update room |
@@ -398,6 +407,9 @@ interface OwnerWithKost extends User {
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/bills` | Owner | List bills (`?month=N&year=N`) |
+| `GET` | `/api/bills?view=list` | Owner | Normalized bills, rooms and kost for the list |
+| `GET` | `/api/bills?view=meter&month=N&year=N` | Owner | MeterRow array with room, nullable bill and previous reading |
+| `PATCH` | `/api/bills` | Owner | Accepts { ids }, returns { paid } with changed IDs |
 | `POST` | `/api/bills` | Owner | Upsert bills + snapshot tenant name |
 | `PATCH` | `/api/bills/[id]` | Owner | Toggle paid/unpaid (not expired) |
 | `DELETE` | `/api/bills/[id]` | Owner | Delete bill |
@@ -431,14 +443,7 @@ Billing pages track submission progress separately from initial data loading so 
 
 ## 9. Styling System
 
-Owner and admin layouts share page-frame and page-stack classes. The gutter, panel padding and section gap are CSS variables with mobile overrides. Shared shadcn data-slot styles in app/globals.css define controls, tables, dialogs and cards. The light theme pairs a warm neutral canvas with deep green navigation and lime selection. DashboardClient renders a CSS stacked bar comparison and occupancy ring with local month and status selections. Dashboard, billing list and admin reuse components/ui/table.tsx and shared data-slot typography. BillingPeriod is shared by both billing pages. Container queries adapt meter rows, bill records and admin records to the available width. Billing input uses a continuous list, directories use responsive grids and settings uses a two-column form on wide screens. Radix selects use popper placement.
-
-- **Tailwind CSS v4** with CSS custom properties.
-- **shadcn/ui** components — `neutral` base, `new-york` style variant.
-- **Path alias**: `@/` maps to project root.
-- `cn()` helper in `lib/utils.ts` for conditional class merging.
-
----
+Owner pages share a flat Navbar with responsive links and direct logout. Admin retains an independent header. Global CSS defines the navy and cobalt palette, shared shadcn controls, and responsive tables. DashboardClient renders a monthly collection summary, stacked columns, room anchors and a filterable ledger. Both directories use GET /api/rooms?view=directory. The server groups rooms and tenants from a single left join and picks the latest active tenant. The database resolves the property from the session user ID inside read queries. Directory and meter records use content-visibility to defer off-screen rendering. Room and meter pages resolve dashboard anchors after loading. BillingPeriod renders inline month and year controls. Directory rows and settings sections stack on small screens. Billing and admin search filter loaded records locally. Authentication pages share the courtyard illustration.
 
 ## 10. Environment & Deployment
 
@@ -481,3 +486,21 @@ npm run dev     # http://localhost:3000
 ### Node.js Requirement
 
 Next.js 16 requires **Node.js ≥ 20.9.0**. Use `nvm use 20` if on a lower version.
+
+## Page performance measurements
+
+Local Next.js production builds in headless Chrome at 1366 × 850. The test database used PostgreSQL via PGlite with the three indexes in both builds, 100 owner accounts, 100 occupied rooms in the test property and 1,200 bills. A local adapter added 40 ms per SQL response based on warm Neon round trips. Authentication used synthetic accounts. Each route was opened six times per build. Times below are medians of the last five navigations, measured from navigation start until two animation frames after the first populated record or form input appeared. These measurements include page rendering and are independent of the live site's hosting and network conditions.
+
+| Page | Before (ms) | After (ms) |
+|---|---:|---:|
+| Login | 57 | 55 |
+| Registration | 51 | 46 |
+| Dashboard | 228 | 179 |
+| Rooms | 259 | 173 |
+| Tenants | 250 | 164 |
+| Meter | 203 | 144 |
+| Bills | 215 | 174 |
+| Settings | 126 | 123 |
+| Admin | 141 | 136 |
+
+Small differences may be run-to-run variation. This comparison measures application changes with indexes already present. It does not isolate the effect of adding indexes or establish a real-user latency guarantee.

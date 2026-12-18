@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Room, Tenant } from "@/lib/types";
-import { formatRupiah } from "@/lib/helpers";
+import { formatDate, formatRupiah } from "@/lib/helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  Plus, Pencil, Trash2, BedDouble, Zap, Banknote, UserPlus,
-  UserMinus, Phone, CalendarDays, ChevronDown, ChevronUp, History,
+  Plus, Save, Pencil, Trash2, BedDouble, Zap, Banknote, UserPlus,
+  UserMinus, Phone, CalendarDays, History, Search,
   Users, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,9 +44,15 @@ const todayDate = () => new Date().toISOString().split("T")[0];
 export default function RoomsPage() {
   const [rooms, setRooms] = useState<RoomWithTenant[]>([]);
   const [tenantHistory, setTenantHistory] = useState<Record<string, Tenant[]>>({});
-  const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({});
-  const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState("");
+  const [vacantOnly, setVacantOnly] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!loading && location.hash) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+    }
+  }, [loading]);
 
   const [addEditDialog, setAddEditDialog] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
@@ -63,9 +69,15 @@ export default function RoomsPage() {
 
   const fetchRooms = useCallback(async () => {
     try {
-      const res = await fetch("/api/rooms");
-      const data = await res.json();
-      setRooms(data);
+      const res = await fetch("/api/rooms?view=directory");
+      if (!res.ok) throw new Error();
+      const { rooms, tenants }: { rooms: RoomWithTenant[]; tenants: Tenant[] } = await res.json();
+      setRooms(rooms);
+      const grouped: Record<string, Tenant[]> = {};
+      for (const t of tenants) {
+        if (t.check_out_date) (grouped[t.room_id] ??= []).push(t);
+      }
+      setTenantHistory(grouped);
     } catch {
       toast.error("Gagal memuat data kamar");
     } finally {
@@ -74,27 +86,6 @@ export default function RoomsPage() {
   }, []);
 
   useEffect(() => { fetchRooms(); }, [fetchRooms]);
-
-  async function fetchHistory(roomId: string) {
-    setHistoryLoading((prev) => ({ ...prev, [roomId]: true }));
-    try {
-      const res = await fetch(`/api/rooms/${roomId}/tenants`);
-      const data = await res.json();
-      setTenantHistory((prev) => ({ ...prev, [roomId]: data }));
-    } catch {
-      // silent
-    } finally {
-      setHistoryLoading((prev) => ({ ...prev, [roomId]: false }));
-    }
-  }
-
-  function toggleHistory(roomId: string) {
-    const willExpand = !expandedHistory[roomId];
-    setExpandedHistory((prev) => ({ ...prev, [roomId]: willExpand }));
-    if (willExpand && !tenantHistory[roomId]) {
-      fetchHistory(roomId);
-    }
-  }
 
   function openAddDialog() {
     setEditingRoom(null);
@@ -218,7 +209,6 @@ export default function RoomsPage() {
       setCheckinDialog(false);
       setCheckinForm(emptyCheckinForm);
       fetchRooms();
-      setTenantHistory((prev) => { const n = { ...prev }; delete n[targetRoom.id]; return n; });
     } catch (err) {
       toast.error(String(err));
     } finally {
@@ -226,9 +216,9 @@ export default function RoomsPage() {
     }
   }
 
-  const formatDate = (d: string) =>
-    new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
-
+  const visibleRooms = rooms.filter(r => (!vacantOnly || !r.active_tenant) &&
+    [r.room_name, r.active_tenant?.name].some(v => v?.toLowerCase().includes(query.trim().toLowerCase()))
+  );
   const occupiedCount = rooms.filter((r) => r.active_tenant).length;
 
   return (
@@ -236,9 +226,9 @@ export default function RoomsPage() {
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Kelola Kamar</h1>
+          <h1 className="text-2xl font-bold text-foreground">Kamar</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Tambah, edit, hapus kamar dan kelola penghuni
+            Tarif, penghuni, dan riwayat sewa
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -256,7 +246,17 @@ export default function RoomsPage() {
         </div>
       </div>
 
-      {/* Room grid */}
+      <div className="flex flex-wrap gap-3 items-center">
+        <div className="relative flex-1 min-w-48">
+          <Search size={16} className="absolute left-3 top-3 text-muted-foreground" />
+          <Input aria-label="Cari kamar atau penghuni" placeholder="Cari kamar atau penghuni" className="pl-9"
+            value={query} onChange={e => setQuery(e.target.value)} />
+        </div>
+        <div className="segments">
+          <button aria-pressed={!vacantOnly} onClick={() => setVacantOnly(false)}>Semua</button>
+          <button aria-pressed={vacantOnly} onClick={() => setVacantOnly(true)}>Kosong ({rooms.length - occupiedCount})</button>
+        </div>
+      </div>
       {loading ? (
         <div className="directory grid gap-4">
           {[1, 2, 3].map((i) => (
@@ -285,21 +285,19 @@ export default function RoomsPage() {
                 Klik &quot;Tambah Kamar&quot; untuk mulai
               </p>
             </div>
-            <Button onClick={openAddDialog} variant="outline" size="sm" className="mt-1 gap-2">
-              <Plus size={14} /> Tambah Kamar
-            </Button>
           </CardContent>
         </Card>
       ) : (
-        <div className="directory grid gap-4 items-start">
-          {rooms.map((room) => {
+        <div className="directory room-list">
+          {!visibleRooms.length && <p role="status" className="text-center py-8">Tidak ada kamar yang cocok.</p>}
+          {visibleRooms.map((room) => {
             const tenant = room.active_tenant;
-            const hasHistory = expandedHistory[room.id];
+
             const history = tenantHistory[room.id] ?? [];
 
             return (
               <Card
-                key={room.id}
+                key={room.id} id={room.id}
                 className="border-border/60 shadow-sm hover:shadow-md transition-shadow duration-200 flex flex-col"
               >
                 <CardHeader className="pb-3">
@@ -324,7 +322,7 @@ export default function RoomsPage() {
                 <CardContent className="space-y-3 flex-1 flex flex-col">
                   {/* Tenant info */}
                   {tenant ? (
-                    <div className="rounded-xl bg-muted p-4 space-y-2">
+                    <div className="space-y-1">
                       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                         <div className="w-6 h-6 rounded-full bg-accent flex items-center justify-center text-primary text-xs font-bold">
                           {tenant.name[0]?.toUpperCase()}
@@ -347,7 +345,7 @@ export default function RoomsPage() {
                   )}
 
                   {/* Pricing */}
-                  <div className="py-2 space-y-3">
+                  <div className="space-y-1">
                     {[
                       { icon: Banknote, label: "Harga Kamar", value: formatRupiah(room.base_price) },
                       { icon: Banknote, label: "Iuran Bulanan", value: formatRupiah(room.monthly_fee) },
@@ -363,7 +361,7 @@ export default function RoomsPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex flex-wrap gap-2 mt-auto">
+                  <div className="record-actions">
                     {tenant ? (
                       <Button
                         variant="outline"
@@ -371,7 +369,7 @@ export default function RoomsPage() {
                         className="flex-1 text-red-600 border-red-200 hover:bg-red-50 hover:border-red-300 text-xs"
                         onClick={() => { setTargetRoom(room); setCheckoutDialog(true); }}
                       >
-                        <UserMinus size={12} className="mr-1" /> Pindah Keluar
+                        <UserMinus size={12} className="mr-1" /> Keluar
                       </Button>
                     ) : (
                       <Button
@@ -380,64 +378,33 @@ export default function RoomsPage() {
                         className="flex-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:border-emerald-300 text-xs"
                         onClick={() => { setTargetRoom(room); setCheckinForm(emptyCheckinForm); setCheckinDialog(true); }}
                       >
-                        <UserPlus size={12} className="mr-1" /> Tambah Penghuni
+                        <UserPlus size={12} className="mr-1" /> Check-in
                       </Button>
                     )}
                     <Button
                       variant="outline"
                       size="sm"
                       className="text-xs"
-                      onClick={() => openEditDialog(room)}
+                      aria-label="Edit kamar" title="Edit kamar" onClick={() => openEditDialog(room)}
                     >
-                      <Pencil size={12} className="mr-1" /> Edit
+                      <Pencil size={12} className="mr-1" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       className="text-red-500 hover:text-red-700 hover:bg-red-50 px-2"
-                      onClick={() => { setTargetRoom(room); setDeleteDialog(true); }}
+                      aria-label="Hapus kamar" title="Hapus kamar" onClick={() => { setTargetRoom(room); setDeleteDialog(true); }}
                     >
                       <Trash2 size={13} />
                     </Button>
                   </div>
 
-                  {/* History toggle */}
-                  <button
-                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full pt-1"
-                    onClick={() => toggleHistory(room.id)}
-                  >
-                    <History size={11} />
-                    Histori Penghuni
-                    {hasHistory ? <ChevronUp size={11} className="ml-auto" /> : <ChevronDown size={11} className="ml-auto" />}
-                  </button>
-
-                  {hasHistory && (
-                    <div className="border-t border-border/40 pt-2 space-y-1.5">
-                      {historyLoading[room.id] ? (
-                        <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
-                          <Loader2 size={11} className="animate-spin" />
-                          Memuat histori...
-                        </div>
-                      ) : history.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">Belum ada histori</p>
-                      ) : (
-                        history.map((t) => (
-                          <div
-                            key={t.id}
-                            className="text-xs text-muted-foreground flex justify-between items-center py-1.5 border-b border-border/30 last:border-0"
-                          >
-                            <span className="font-medium text-foreground">{t.name}</span>
-                            <span className="text-right">
-                              {formatDate(t.check_in_date)} —{" "}
-                              {t.check_out_date ? (
-                                formatDate(t.check_out_date)
-                              ) : (
-                                <span className="text-emerald-600 font-medium">Aktif</span>
-                              )}
-                            </span>
-                          </div>
-                        ))
-                      )}
+                  {history.length > 0 && (
+                    <div className="stay-history">
+                      <strong><History size={15} /> Riwayat</strong>
+                      {history.map(t => (
+                        <span key={t.id}>{t.name} · {formatDate(t.check_in_date)} – {formatDate(t.check_out_date!)}</span>
+                      ))}
                     </div>
                   )}
                 </CardContent>
@@ -559,9 +526,9 @@ export default function RoomsPage() {
                     Menyimpan...
                   </>
                 ) : editingRoom ? (
-                  "Simpan Perubahan"
+                  <><Save /> Simpan Perubahan</>
                 ) : (
-                  "Tambah Kamar"
+                  <><Plus /> Tambah Kamar</>
                 )}
               </Button>
             </DialogFooter>
@@ -595,7 +562,7 @@ export default function RoomsPage() {
                   Menghapus...
                 </>
               ) : (
-                "Ya, Hapus"
+                <><Trash2 /> Ya, Hapus</>
               )}
             </Button>
           </DialogFooter>
@@ -606,7 +573,7 @@ export default function RoomsPage() {
       <Dialog open={checkoutDialog} onOpenChange={setCheckoutDialog}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Penghuni Pindah Keluar</DialogTitle>
+            <DialogTitle>Penghuni Keluar</DialogTitle>
             <DialogDescription>
               <span className="font-semibold text-foreground">
                 {targetRoom?.active_tenant?.name}
@@ -657,7 +624,7 @@ export default function RoomsPage() {
                   Memproses...
                 </>
               ) : (
-                "Konfirmasi Keluar"
+                <><UserMinus /> Konfirmasi Keluar</>
               )}
             </Button>
           </DialogFooter>
@@ -723,7 +690,7 @@ export default function RoomsPage() {
                     Mendaftarkan...
                   </>
                 ) : (
-                  "Daftarkan"
+                  <><Plus /> Daftarkan</>
                 )}
               </Button>
             </DialogFooter>

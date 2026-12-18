@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDate } from "@/lib/helpers";
+
 import { useState, useEffect, useCallback } from "react";
 import { Tenant, RoomWithActiveTenant } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -27,12 +29,10 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
-  Plus,
+  Plus, Save,
   Pencil,
   Trash2,
   Users,
-  UserCheck,
-  UserX,
   Search,
   Phone,
   CalendarDays,
@@ -83,38 +83,21 @@ export default function TenantsPage() {
   const [checkoutDate, setCheckoutDate] = useState(new Date().toISOString().split("T")[0]);
   const [submitting, setSubmitting] = useState(false);
 
-  // Fetch all tenants
-  const fetchTenants = useCallback(async () => {
+  const fetchDirectory = useCallback(async () => {
     try {
-      const res = await fetch("/api/tenants");
-      if (!res.ok) throw new Error("Gagal mengambil data penghuni");
+      const res = await fetch("/api/rooms?view=directory");
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      setTenants(data);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal memuat data penghuni");
-    }
-  }, []);
-
-  // Fetch rooms (to find vacant ones)
-  const fetchRooms = useCallback(async () => {
-    try {
-      const res = await fetch("/api/rooms");
-      if (!res.ok) throw new Error("Gagal mengambil data kamar");
-      const data = await res.json();
-      setRooms(data);
+      setTenants(data.tenants);
+      setRooms(data.rooms);
     } catch {
-      toast.error("Gagal memuat data kamar");
-    }
-  }, []);
-
-  useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-      await Promise.all([fetchTenants(), fetchRooms()]);
+      toast.error("Gagal memuat kamar dan penghuni");
+    } finally {
       setLoading(false);
     }
-    loadData();
-  }, [fetchTenants, fetchRooms]);
+  }, []);
+
+  useEffect(() => { fetchDirectory(); }, [fetchDirectory]);
 
   // Handle Check-in submit
   async function handleCheckinSubmit(e: React.FormEvent) {
@@ -143,7 +126,7 @@ export default function TenantsPage() {
       toast.success("Penghuni baru berhasil terdaftar!");
       setCheckinDialog(false);
       setCheckinForm(emptyCheckinForm);
-      await Promise.all([fetchTenants(), fetchRooms()]);
+      await fetchDirectory();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal mendaftarkan penghuni");
     } finally {
@@ -177,7 +160,7 @@ export default function TenantsPage() {
 
       toast.success("Informasi penghuni berhasil diperbarui!");
       setEditDialog(false);
-      await Promise.all([fetchTenants(), fetchRooms()]);
+      await fetchDirectory();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal memperbarui data");
     } finally {
@@ -208,7 +191,7 @@ export default function TenantsPage() {
       setCheckoutDialog(false);
       setCheckoutNotes("");
       setCheckoutDate(new Date().toISOString().split("T")[0]);
-      await Promise.all([fetchTenants(), fetchRooms()]);
+      await fetchDirectory();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal memproses checkout");
     } finally {
@@ -232,7 +215,7 @@ export default function TenantsPage() {
 
       toast.success("Histori penghuni berhasil dihapus!");
       setDeleteDialog(false);
-      await fetchTenants();
+      await fetchDirectory();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal menghapus rekaman");
     } finally {
@@ -241,15 +224,6 @@ export default function TenantsPage() {
   }
 
   // Helpers
-  const formatDate = (d: string) => {
-    if (!d) return "-";
-    return new Date(d).toLocaleDateString("id-ID", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
   const getVacantRooms = () => {
     // Rooms where there is no active tenant
     // Note that we cast type because rooms fetched from api/rooms includes active_tenant
@@ -305,9 +279,9 @@ export default function TenantsPage() {
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Kelola Penghuni</h1>
+          <h1 className="text-2xl font-bold text-foreground">Penghuni</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Kelola seluruh pendaftaran, keluar, dan histori penyewa kamar kost Anda.
+            Kontak, masa sewa, dan riwayat penghuni.
           </p>
         </div>
         <Button
@@ -322,51 +296,12 @@ export default function TenantsPage() {
         </Button>
       </div>
 
-      {/* Stats row */}
-      <div className="stat-row">
-        <Card className="border-border/60 shadow-xs">
-          <CardContent className="flex items-center gap-4 py-5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <Users size={20} />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Total Penghuni</p>
-              <h3 className="text-2xl font-bold text-foreground mt-0.5">{totalCount}</h3>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 shadow-xs">
-          <CardContent className="flex items-center gap-4 py-5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-              <UserCheck size={20} />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Penghuni Aktif</p>
-              <h3 className="text-2xl font-bold text-foreground mt-0.5">{activeCount}</h3>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 shadow-xs">
-          <CardContent className="flex items-center gap-4 py-5">
-            <div className="w-10 h-10 rounded-xl bg-slate-500/10 text-slate-600 flex items-center justify-center">
-              <UserX size={20} />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">Riwayat / Keluar</p>
-              <h3 className="text-2xl font-bold text-foreground mt-0.5">{inactiveCount}</h3>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Search & filters */}
       <div className="flex flex-col md:flex-row md:items-center gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Cari penghuni, kamar, atau nomor HP..."
+            aria-label="Cari penghuni" placeholder="Cari penghuni, kamar, atau nomor HP..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9"
@@ -374,18 +309,18 @@ export default function TenantsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: "all", label: "Semua" },
-            { id: "active", label: "Aktif" },
-            { id: "inactive", label: "Sudah Keluar" },
+            { id: "all", label: "Semua", count: totalCount },
+            { id: "active", label: "Aktif", count: activeCount },
+            { id: "inactive", label: "Keluar", count: inactiveCount },
           ].map((f) => (
             <Button
-              key={f.id}
+              key={f.id} aria-pressed={statusFilter === f.id}
               variant={statusFilter === f.id ? "default" : "outline"}
               onClick={() => setStatusFilter(f.id as "all" | "active" | "inactive")}
               size="sm"
               className="text-sm rounded-full font-medium"
             >
-              {f.label}
+              {f.label} ({f.count})
             </Button>
           ))}
         </div>
@@ -393,7 +328,7 @@ export default function TenantsPage() {
 
       {/* Main tenants display */}
       {loading ? (
-        <div className="directory grid gap-4">
+        <div className="directory people">
           {[1, 2, 3].map((i) => (
             <Card key={i} className="animate-pulse border-border/60">
               <CardHeader className="flex flex-row items-center gap-3 pb-3">
@@ -425,7 +360,7 @@ export default function TenantsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="directory grid gap-4">
+        <div className="directory people">
           {filteredTenants.map((t) => {
             const isActive = !t.check_out_date;
             const initials = t.name
@@ -473,12 +408,12 @@ export default function TenantsPage() {
                         <span className="font-medium text-foreground">{t.phone}</span>
                         {isActive && (
                           <a
-                            href={`https://wa.me/${t.phone.replace(/[^0-9]/g, "")}`}
+                            aria-label="Kirim WhatsApp" href={`https://wa.me/${t.phone.replace(/[^0-9]/g, "")}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center w-5 h-5 rounded-full hover:bg-muted text-emerald-600 hover:text-emerald-700 ml-1 transition-colors"
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-full hover:bg-muted text-emerald-600 hover:text-emerald-700 ml-1 transition-colors"
                           >
-                            <MessageSquare size={10} />
+                            <MessageSquare size={17} />
                           </a>
                         )}
                       </div>
@@ -500,7 +435,7 @@ export default function TenantsPage() {
                   </CardContent>
                 </div>
 
-                <div className="px-4 pb-4 pt-0 border-t border-border/40 flex items-center gap-1.5 mt-auto">
+                <div className="record-actions">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -523,7 +458,7 @@ export default function TenantsPage() {
                     variant="ghost"
                     size="sm"
                     className="px-2.5 text-muted-foreground hover:text-red-600 hover:bg-red-50 h-8"
-                    onClick={() => openDeleteDialog(t)}
+                    aria-label="Hapus penghuni" title="Hapus penghuni" onClick={() => openDeleteDialog(t)}
                   >
                     <Trash2 size={11} />
                   </Button>
@@ -634,7 +569,7 @@ export default function TenantsPage() {
                       Mendaftarkan...
                     </>
                   ) : (
-                    "Daftarkan Penghuni"
+                    <><Plus /> Daftarkan Penghuni</>
                   )}
                 </Button>
               </DialogFooter>
@@ -749,7 +684,7 @@ export default function TenantsPage() {
                     Menyimpan...
                   </>
                 ) : (
-                  "Simpan Perubahan"
+                  <><Save /> Simpan Perubahan</>
                 )}
               </Button>
             </DialogFooter>
@@ -812,7 +747,7 @@ export default function TenantsPage() {
                   Memproses...
                 </>
               ) : (
-                "Konfirmasi Checkout"
+                <><UserMinus /> Konfirmasi Checkout</>
               )}
             </Button>
           </DialogFooter>
@@ -850,7 +785,7 @@ export default function TenantsPage() {
                   Menghapus...
                 </>
               ) : (
-                "Ya, Hapus Rekaman"
+                <><Trash2 /> Ya, Hapus Rekaman</>
               )}
             </Button>
           </DialogFooter>

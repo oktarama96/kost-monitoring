@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
 import "./globals.css";
-import Providers from "@/components/Providers";
 import { Toaster } from "@/components/ui/sonner";
 
 const dmSans = DM_Sans({
@@ -26,10 +25,8 @@ export default function RootLayout({
       <body
         className="font-sans antialiased bg-background min-h-screen"
       >
-        <Providers>
-          {children}
-          <Toaster richColors position="top-right" />
-        </Providers>
+        {children}
+        <Toaster richColors position="top-right" />
       </body>
     </html>
   );

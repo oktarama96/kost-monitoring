@@ -1,9 +1,11 @@
 "use client";
 
+import { formatDate } from "@/lib/helpers";
+
 import { useState, useEffect, useCallback } from "react";
 import { OwnerWithKost } from "@/lib/db";
 import {
-    Card, CardContent, CardHeader, CardTitle, CardDescription,
+    Card, CardContent,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +19,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-    Plus, Pencil, Trash2, BedDouble, RefreshCw, Users, Building2, Loader2,
+    Plus, Save, Pencil, Trash2, Search, RefreshCw, Users, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,6 +28,7 @@ const emptyForm = {
 };
 
 export default function AdminPage() {
+    const [query, setQuery] = useState("");
     const [owners, setOwners] = useState<OwnerWithKost[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -119,10 +122,9 @@ export default function AdminPage() {
         finally { setSubmitting(false); }
     }
 
-    const formatDate = (d?: string) => d
-        ? new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
-        : "—";
-
+    const results = owners.filter(owner =>
+        [owner.name, owner.email, owner.kost_name].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))
+    );
     const totalRooms = owners.reduce((sum, o) => sum + (o.room_count ?? 0), 0);
 
     return (
@@ -130,69 +132,37 @@ export default function AdminPage() {
             {/* Page header */}
             <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-foreground">Manajemen Penyedia Kost</h1>
+                    <h1 className="text-2xl font-bold text-foreground">Pengelola kost</h1>
                     <p className="text-sm text-muted-foreground mt-0.5">
-                        Kelola akun pengelola kost yang terdaftar
+                        {owners.length} pengelola · {totalRooms} kamar terdaftar
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Button
                         variant="outline"
                         size="sm"
-                        onClick={fetchOwners}
+                        aria-label="Muat ulang" title="Muat ulang" onClick={fetchOwners}
                         disabled={loading}
                         className="gap-1.5"
                     >
                         <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-                        Refresh
                     </Button>
                     <Button
                         onClick={() => { setForm(emptyForm); setAddDialog(true); }}
                         size="sm"
                         className="gap-2"
                     >
-                        <Plus size={14} /> Tambah Owner
+                        <Plus size={14} /> Tambah pengelola
                     </Button>
                 </div>
             </div>
 
-            {/* Stats */}
-            <div className="stat-row">
-                <Card className="border-border/60 shadow-sm">
-                    <CardContent className="pt-5 pb-4 flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center shrink-0">
-                            <Users size={18} className="text-violet-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-foreground">{owners.length}</p>
-                            <p className="text-xs text-muted-foreground">Total Penyedia Kost</p>
-                        </div>
-                    </CardContent>
-                </Card>
-                <Card className="border-border/60 shadow-sm">
-                    <CardContent className="pt-5 pb-4 flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">
-                            <BedDouble size={18} className="text-blue-600" />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-foreground">{totalRooms}</p>
-                            <p className="text-xs text-muted-foreground">Total Kamar Terdaftar</p>
-                        </div>
-                    </CardContent>
-                </Card>
+            <div className="relative">
+                <Search size={16} className="absolute left-3 top-3 text-muted-foreground" />
+                <Input className="pl-9" aria-label="Cari pengelola" placeholder="Cari nama, email, atau kost"
+                    value={query} onChange={event => setQuery(event.target.value)} />
             </div>
-
-            {/* Table */}
-            <Card className="border-border/60 shadow-sm">
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                        <Building2 size={15} className="text-violet-500" />
-                        Daftar Penyedia Kost
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                        Klik Hapus untuk menghapus akun beserta seluruh data kamar dan tagihannya
-                    </CardDescription>
-                </CardHeader>
+            <Card className="overflow-hidden">
                 <CardContent>
                     {loading ? (
                         <div className="space-y-3">
@@ -200,13 +170,13 @@ export default function AdminPage() {
                                 <div key={i} className="h-12 bg-muted rounded-lg animate-pulse" />
                             ))}
                         </div>
-                    ) : owners.length === 0 ? (
+                    ) : results.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 gap-3">
                             <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center">
                                 <Users className="text-muted-foreground" size={22} />
                             </div>
                             <p className="text-sm text-muted-foreground">
-                                Belum ada penyedia kost terdaftar
+                                {owners.length ? "Tidak ada pengelola yang cocok" : "Belum ada pengelola terdaftar"}
                             </p>
                         </div>
                     ) : (
@@ -224,12 +194,12 @@ export default function AdminPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {owners.map((owner) => (
+                                    {results.map((owner) => (
                                         <TableRow key={owner.id} className="border-border/40 hover:bg-muted/30 transition-colors">
                                             <TableCell data-label="Nama" className="font-semibold text-foreground">{owner.name}</TableCell>
                                             <TableCell data-label="Email" className="text-muted-foreground text-sm">{owner.email}</TableCell>
                                             <TableCell data-label="Nama kost" className="text-muted-foreground text-sm">{owner.kost_name ?? "—"}</TableCell>
-                                            <TableCell data-label="Alamat" className="text-muted-foreground text-sm max-w-40 truncate">{owner.kost_address ?? "—"}</TableCell>
+                                            <TableCell data-label="Alamat" className="text-muted-foreground text-sm max-w-40">{owner.kost_address ?? "—"}</TableCell>
                                             <TableCell data-label="Kamar" className="text-center">
                                                 <Badge variant="secondary" className="text-xs">
                                                     {owner.room_count} kamar
@@ -242,7 +212,7 @@ export default function AdminPage() {
                                                         variant="ghost"
                                                         size="sm"
                                                         aria-label="Edit penyedia" onClick={() => openEdit(owner)}
-                                                        className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                                                        className="h-10 w-10 p-0 text-muted-foreground hover:text-foreground"
                                                     >
                                                         <Pencil size={13} />
                                                     </Button>
@@ -250,7 +220,7 @@ export default function AdminPage() {
                                                         variant="ghost"
                                                         size="sm"
                                                         aria-label="Hapus penyedia" onClick={() => { setTargetOwner(owner); setDeleteDialog(true); }}
-                                                        className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
+                                                        className="h-10 w-10 p-0 text-red-400 hover:text-red-600 hover:bg-red-50"
                                                     >
                                                         <Trash2 size={13} />
                                                     </Button>
@@ -300,7 +270,7 @@ export default function AdminPage() {
                                         Menyimpan...
                                     </>
                                 ) : (
-                                    "Buat Akun"
+                                    <><Plus /> Buat Akun</>
                                 )}
                             </Button>
                         </DialogFooter>
@@ -344,7 +314,7 @@ export default function AdminPage() {
                                         Menyimpan...
                                     </>
                                 ) : (
-                                    "Simpan Perubahan"
+                                    <><Save /> Simpan Perubahan</>
                                 )}
                             </Button>
                         </DialogFooter>
@@ -372,7 +342,7 @@ export default function AdminPage() {
                                     Menghapus...
                                 </>
                             ) : (
-                                "Ya, Hapus Semua"
+                                <><Trash2 /> Ya, Hapus Semua</>
                             )}
                         </Button>
                     </DialogFooter>

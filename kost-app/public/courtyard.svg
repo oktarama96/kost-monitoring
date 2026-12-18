@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 840">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#111e3a"/><stop offset="1" stop-color="#536cc0"/>
+    </linearGradient>
+    <pattern id="windows" width="104" height="122" patternUnits="userSpaceOnUse">
+      <path fill="#182950" d="M18 18h65v78H18z"/>
+      <path fill="#617abf" d="M23 24h25v66H23zm30 0h25v66H53z"/>
+      <path stroke="#0e1f42" stroke-width="6" d="M0 75h104M0 102h104M12 75v27m26-27v27m26-27v27m26-27v27"/>
+    </pattern>
+    <g id="wing">
+      <path fill="#192d5c" d="M0 190l330 74 112 144v432H0z"/>
+      <path fill="#314983" d="M0 190l330 74v576H0z"/>
+      <path fill="url(#windows)" transform="skewY(12)" d="M0 218h330v622H0z"/>
+      <path fill="#ffd08b" transform="skewY(12)" d="M127 268h25v49h-25zm30 0h25v49h-25zm74 244h25v49h-25zm30 0h25v49h-25z"/>
+      <path fill="#112141" d="M0 180l350 77 106 151-21 3-109-132L0 208z"/>
+      <path stroke="#172c54" stroke-width="6" d="M214 231V105m-32 11h64m-59 22h54"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1440v840H0z"/>
+  <circle cx="1135" cy="175" r="66" fill="#ffe3ae"/>
+  <use href="#wing"/><use href="#wing" transform="translate(1440 96) scale(-1 1)"/>
+  <path fill="#111e3a" d="M0 580Q102 565 128 681Q235 643 274 771L1120 792Q1132 715 1233 700Q1255 555 1355 615Q1396 542 1440 550V840H0z"/>
+</svg>

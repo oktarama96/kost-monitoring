@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBills, getPrevMonthMeterEnd, upsertBill, getActiveTenant, getKostByUserId } from "@/lib/db";
+import { getOwnerBills, getOwnerBillListData, getOwnerMeterRows, upsertBills, payBills, getKostByUserId } from "@/lib/db";
 import { Bill } from "@/lib/types";
 import { calculateBillAmount, generateBillId } from "@/lib/helpers";
 import { auth } from "@/auth";
@@ -12,33 +12,31 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const kost = await getKostByUserId(session.user.id);
-    if (!kost) {
-      return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
-    }
-
+    const userId = session.user.id;
     const { searchParams } = new URL(req.url);
     const month = searchParams.get("month");
     const year = searchParams.get("year");
 
-    const bills = await getBills(kost.id, {
+    if (searchParams.get("view") === "meter") {
+      if (!validPeriod(Number(month), Number(year))) {
+        return NextResponse.json({ error: "Periode tidak valid" }, { status: 400 });
+      }
+      const rows = await getOwnerMeterRows(userId, { month: Number(month), year: Number(year) });
+      if (!rows) return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+      return NextResponse.json(rows);
+    }
+
+    const filters = {
       ...(month && { month: Number(month) }),
       ...(year && { year: Number(year) }),
-    });
-
-    const activeTenants = await Promise.all(
-      bills.map((bill) => getActiveTenant(bill.room_id))
-    );
-
-    const result = bills.map((bill, i) => ({
-      ...bill,
-      room: {
-        ...bill.room,
-        active_tenant: activeTenants[i] ?? null,
-      },
-    }));
-
-    return NextResponse.json(result);
+    };
+    const list = searchParams.get("view") === "list";
+    const [kost, data] = await Promise.all([
+      getKostByUserId(userId),
+      list ? getOwnerBillListData(userId, filters) : getOwnerBills(userId, filters),
+    ]);
+    if (!kost) return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+    return NextResponse.json(list ? { ...data, kost } : data);
   } catch (err) {
     console.error("GET /api/bills error:", err);
     return NextResponse.json({ error: "Gagal membaca data tagihan" }, { status: 500 });
@@ -60,74 +58,44 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { month, year, entries } = body;
-
-    if (!month || !year || !entries || !Array.isArray(entries)) {
-      return NextResponse.json(
-        { error: "Data tidak lengkap. Diperlukan: month, year, entries[]" },
-        { status: 400 }
-      );
+    const month = Number(body.month);
+    const year = Number(body.year);
+    const entries = body.entries;
+    if (!validPeriod(month, year) || !Array.isArray(entries) || !entries.length) {
+      return NextResponse.json({ error: "Periode atau data tidak valid" }, { status: 400 });
     }
 
-    const createdBills: Bill[] = [];
-    const updatedBills: Bill[] = [];
+    const ids = entries.map(entry => entry?.room_id);
+    if (ids.some(id => typeof id !== "string" || !id) || new Set(ids).size !== ids.length) {
+      return NextResponse.json({ error: "Kamar tidak valid atau duplikat" }, { status: 400 });
+    }
 
+    const rows = await getOwnerMeterRows(session.user.id, { month, year }, ids);
+    if (!rows) return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+    const byRoom = new Map(rows.map(row => [row.room.id, row]));
+    const pending: Bill[] = [];
     for (const entry of entries) {
-      const { room_id, meter_end, meter_start_override } = entry;
-      if (!room_id || meter_end == null) continue;
-
-      const meterEnd = Number(meter_end);
-
-      const prevMeterEnd = await getPrevMonthMeterEnd(room_id, Number(month), Number(year));
-      const meterStart = prevMeterEnd !== null
-        ? prevMeterEnd
-        : meter_start_override != null
-          ? Number(meter_start_override)
-          : 0;
-
-      if (meterEnd < meterStart) {
-        return NextResponse.json(
-          { error: `Angka meteran akhir (${meterEnd}) tidak boleh lebih kecil dari meteran awal (${meterStart}) untuk room_id ${room_id}` },
-          { status: 400 }
-        );
+      const row = byRoom.get(entry.room_id);
+      if (!row || (row.bill && row.bill.status !== "unpaid")) {
+        return NextResponse.json({ error: "Kamar tidak tersedia atau tagihan terkunci" }, { status: 409 });
       }
-
-      const { getRoomById } = await import("@/lib/db");
-      const room = await getRoomById(room_id);
-      if (!room) continue;
-
-      // Snapshot nama penghuni aktif saat tagihan dibuat
-      const activeTenant = await getActiveTenant(room_id);
-      const tenantSnapshotName = activeTenant?.name ?? null;
-
-      const kwhUsed = meterEnd - meterStart;
-      const totalAmount = calculateBillAmount(kwhUsed, room);
-      const billId = generateBillId(Number(month), Number(year), room_id);
-
-      const existingBills = await getBills(kost.id, { month: Number(month), year: Number(year) });
-      const isExisting = existingBills.some((b) => b.room_id === room_id);
-
-      const bill: Bill = {
-        id: billId,
-        room_id,
-        month: Number(month),
-        year: Number(year),
-        meter_start: meterStart,
-        meter_end: meterEnd,
-        kwh_used: kwhUsed,
-        total_amount: totalAmount,
-        status: "unpaid",
-        tenant_snapshot_name: tenantSnapshotName,
-      };
-
-      const saved = await upsertBill(bill);
-
-      if (isExisting) {
-        updatedBills.push(saved);
-      } else {
-        createdBills.push(saved);
+      const { room, previous } = row;
+      const start = previous ?? Number(entry.meter_start_override ?? 0);
+      const end = Number(entry.meter_end);
+      if (entry.meter_end == null || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) {
+        return NextResponse.json({ error: "Meter tidak valid untuk " + room.room_name }, { status: 400 });
       }
+      pending.push({
+        id: generateBillId(month, year, room.id), room_id: room.id, month, year,
+        meter_start: start, meter_end: end, kwh_used: end - start,
+        total_amount: calculateBillAmount(end - start, room),
+        status: "unpaid", tenant_snapshot_name: room.active_tenant?.name ?? null,
+      });
     }
+
+    const saved = await upsertBills(kost.id, pending);
+    const createdBills = saved.filter(bill => !byRoom.get(bill.room_id)?.bill);
+    const updatedBills = saved.filter(bill => byRoom.get(bill.room_id)?.bill);
 
     return NextResponse.json(
       { message: "Tagihan berhasil disimpan", created: createdBills, updated: updatedBills },
@@ -137,5 +105,28 @@ export async function POST(req: NextRequest) {
     console.error("POST /api/bills error:", err);
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: `Gagal menyimpan tagihan: ${message}` }, { status: 500 });
+  }
+}
+
+function validPeriod(month: number, year: number) {
+  return Number.isInteger(month) && month >= 1 && month <= 12 &&
+    Number.isInteger(year) && year >= 1 && year <= 9999;
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const kost = await getKostByUserId(session.user.id);
+    if (!kost) return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+
+    const { ids } = await req.json();
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== "string")) {
+      return NextResponse.json({ error: "Pilih tagihan" }, { status: 400 });
+    }
+    return NextResponse.json({ paid: await payBills(kost.id, ids) });
+  } catch (err) {
+    console.error("PATCH /api/bills error:", err);
+    return NextResponse.json({ error: "Gagal melunasi tagihan" }, { status: 500 });
   }
 }

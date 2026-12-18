@@ -67,3 +67,9 @@ export interface BillWithRoom extends Bill {
 export interface RoomWithActiveTenant extends Room {
   active_tenant?: Tenant | null;
 }
+
+export interface MeterRow {
+  room: Room & { active_tenant: Pick<Tenant, "name"> | null };
+  previous: number | null;
+  bill: Bill | null;
+}

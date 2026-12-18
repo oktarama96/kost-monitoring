@@ -21,6 +21,7 @@ interface DashboardClientProps {
   kost: Kost;
   initialRooms: RoomWithTenant[];
   initialBills: Bill[];
+  history: { month: number; year: number; paid: number; unpaid: number }[];
   currentMonth: number;
   currentYear: number;
 }
@@ -29,17 +30,14 @@ export default function DashboardClient({
   kost,
   initialRooms,
   initialBills,
+  history,
   currentMonth,
   currentYear,
 }: DashboardClientProps) {
   const [bills, setBills] = useState<Bill[]>(initialBills);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  // Filter bills for current month
-  const currentMonthBills = bills.filter(
-    (b) => b.month === currentMonth && b.year === currentYear
-  );
-
+  const currentMonthBills = bills;
   const unpaidBills = currentMonthBills.filter((b) => b.status === "unpaid");
   const paidBills = currentMonthBills.filter((b) => b.status === "paid");
   const expiredBills = currentMonthBills.filter((b) => b.status === "expired");
@@ -146,35 +144,7 @@ export default function DashboardClient({
     }
   }
 
-  // Calculate last 6 months data for the monthly comparison
-  const getLast6MonthsData = () => {
-    const data = [];
-
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(currentYear, currentMonth - 1 - i, 1);
-      const m = d.getMonth() + 1;
-      const y = d.getFullYear();
-
-      const monthBills = bills.filter((b) => b.month === m && b.year === y);
-      const paid = monthBills.filter((b) => b.status === "paid").reduce((sum, b) => sum + b.total_amount, 0);
-      const unpaid = monthBills.filter((b) => b.status === "unpaid").reduce((sum, b) => sum + b.total_amount, 0);
-      const total = paid + unpaid;
-
-      data.push({
-        monthName: MONTH_NAMES[m].slice(0, 3), label: MONTH_NAMES[m] + " " + y,
-        paid,
-        unpaid,
-        total,
-      });
-    }
-    return data;
-  };
-
-  const chartData = getLast6MonthsData();
-  const [selected, setSelected] = useState(5);
   const [filter, setFilter] = useState("all");
-  const peak = Math.max(1, ...chartData.map(d => d.total));
-  const detail = chartData[selected];
   const period = MONTH_NAMES[currentMonth] + " " + currentYear;
   const statuses = { paid: "Lunas", unpaid: "Belum lunas", expired: "Kedaluwarsa" };
   const filters = [
@@ -184,9 +154,10 @@ export default function DashboardClient({
     ["paid", "Lunas", paidBills.length],
     ["expired", "Kedaluwarsa", expiredBills.length],
   ] as const;
+  const byId = new Map(initialRooms.map(room => [room.id, room]));
   const rows = [
     ...currentMonthBills.map(bill => ({
-      bill, room: initialRooms.find(r => r.id === bill.room_id),
+      bill, room: byId.get(bill.room_id),
     })),
     ...unbilledRooms.map(room => ({ room, bill: undefined })),
   ].filter(({ bill }) => filter === "all" || (bill?.status ?? "missing") === filter);
@@ -195,59 +166,43 @@ export default function DashboardClient({
     <div className="page-stack">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">{kost.name} · {period}</p>
+          <h1 className="text-2xl font-bold">{kost.name}</h1>
+          <p className="text-sm text-muted-foreground">Ringkasan · {period}</p>
         </div>
         <Button asChild><Link href="/billing"><Plus /> Input tagihan</Link></Button>
       </div>
 
-      <dl className="summary-strip">
-        {[
-          ["Total tagihan", formatRupiah(totalThisMonth), currentMonthBills.length + " tagihan"],
-          ["Sudah dibayar", formatRupiah(totalPaid), collectionRate + "% dari total"],
-          ["Belum dibayar", formatRupiah(totalUnpaid), unpaidBills.length + " tagihan"],
-        ].map(([label, value, caption]) => (
-          <div key={label}><dt>{label}</dt><dd>{value}</dd><dd>{caption}</dd></div>
-        ))}
-      </dl>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(15rem,1fr)]">
-        <Card className="report-panel">
-          <div className="flex flex-wrap justify-between gap-2">
-            <h2>Tagihan enam bulan terakhir</h2>
-            <div className="chart-key"><span>Lunas</span><span>Belum lunas</span></div>
+      <div className="overview">
+        <section className="balance">
+          <span>Total tagihan · {period}</span>
+          <strong>{formatRupiah(totalThisMonth)}</strong>
+          <div className="flex justify-between text-sm">
+            <span>{currentMonthBills.length} tagihan</span><span>{collectionRate}% dibayar</span>
           </div>
-          <div className="month-chart">
-            {chartData.map((d, i) => (
-              <button type="button" key={d.label} aria-pressed={selected === i}
-                aria-label={d.label + ", lunas " + formatRupiah(d.paid) + ", belum lunas " + formatRupiah(d.unpaid)}
-                onClick={() => setSelected(i)} onFocus={() => setSelected(i)}>
-                <span>{d.monthName}</span>
-                <span className="bar-track">
-                  <span style={{ width: d.paid / peak * 100 + "%" }} />
-                  <span style={{ width: d.unpaid / peak * 100 + "%" }} />
-                </span>
-                <span>{formatRupiah(d.total)}</span>
-              </button>
-            ))}
-          </div>
-          <p className="chart-detail" aria-live="polite">
-            <strong>{detail.label}</strong>
-            <span>Lunas {formatRupiah(detail.paid)}</span>
-            <span>Belum lunas {formatRupiah(detail.unpaid)}</span>
-          </p>
-        </Card>
+          <progress aria-label="Persentase dibayar" value={collectionRate} max="100" />
+          <div><span>Sudah dibayar</span><strong>{formatRupiah(totalPaid)}</strong></div>
+          <div><span>Belum dibayar</span><strong>{formatRupiah(totalUnpaid)}</strong></div>
+        </section>
+        <MonthChart history={history} currentMonth={currentMonth} currentYear={currentYear}
+          totalPaid={totalPaid} totalUnpaid={totalUnpaid} />
         <Card className="report-panel">
           <div className="flex items-center justify-between">
             <h2>Hunian kamar</h2>
             <Link href="/rooms" className="flex items-center gap-1 text-primary font-semibold">Kelola <ArrowRight size={15} /></Link>
           </div>
-          <div className="occupancy" style={{backgroundImage: "conic-gradient(var(--primary) " + occupancyRate + "%, var(--muted) 0)"}}>
-            <div><strong>{occupancyRate}%</strong>terisi</div>
+          <div className="occupancy">
+            <strong>{occupancyRate}%</strong>
+            <span>{occupiedCount} terisi · {vacantCount} kosong</span>
           </div>
-          <div className="flex justify-around border-t pt-4 text-muted-foreground">
-            <span>Terisi <strong className="text-foreground">{occupiedCount}</strong></span>
-            <span>Kosong <strong className="text-foreground">{vacantCount}</strong></span>
+          <div className="room-map">
+            {initialRooms.map(room => (
+              <Link prefetch={false} key={room.id} href={"/rooms#"+room.id} data-filled={!!room.active_tenant}
+                aria-label={room.room_name + " · " + (room.active_tenant?.name ?? "Kosong")}
+                title={room.room_name + " · " + (room.active_tenant?.name ?? "Kosong")}>
+                {room.room_name}
+              </Link>
+            ))}
+            {!initialRooms.length && <Link href="/rooms">Tambah kamar</Link>}
           </div>
         </Card>
       </div>
@@ -291,7 +246,7 @@ export default function DashboardClient({
                   </span>
                 </TableCell>
                 <TableCell className="text-right">
-                  {!bill ? <Link className="text-primary underline" href="/billing">Input meter</Link> :
+                  {!bill ? <Link className="text-primary underline" href={"/billing#"+room?.id}>Input meter</Link> :
                     bill.status === "unpaid" ? (
                       <div className="flex justify-end gap-1">
                         {room && <Button variant="ghost" size="icon" aria-label="Salin tagihan" title="Salin tagihan" onClick={() => handleCopyText(bill, room)}><Copy /></Button>}
@@ -309,5 +264,67 @@ export default function DashboardClient({
         </Table>
       </Card>
     </div>
+  );
+}
+
+function MonthChart({ history, currentMonth, currentYear, totalPaid, totalUnpaid }:
+  Pick<DashboardClientProps, "history" | "currentMonth" | "currentYear"> & {
+    totalPaid: number; totalUnpaid: number;
+  }) {
+  // Calculate last 6 months data for the monthly comparison
+  const getLast6MonthsData = () => {
+    const data = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(currentYear, currentMonth - 1 - i, 1);
+      const m = d.getMonth() + 1;
+      const y = d.getFullYear();
+
+      const past = history.find(row => row.month === m && row.year === y);
+      const paid = i === 0 ? totalPaid : past?.paid ?? 0;
+      const unpaid = i === 0 ? totalUnpaid : past?.unpaid ?? 0;
+      const total = paid + unpaid;
+
+      data.push({
+        monthName: MONTH_NAMES[m].slice(0, 3), label: MONTH_NAMES[m] + " " + y,
+        paid,
+        unpaid,
+        total,
+      });
+    }
+    return data;
+  };
+
+  const chartData = getLast6MonthsData();
+  const [selected, setSelected] = useState(5);
+  const peak = Math.max(1, ...chartData.map(d => d.total));
+  const detail = chartData[selected];
+  return (
+    <Card className="report-panel">
+      <div className="flex flex-wrap justify-between gap-2">
+        <h2>Tagihan 6 bulan</h2>
+        <div className="chart-key"><span>Lunas</span><span>Belum lunas</span></div>
+      </div>
+      <div className="month-chart">
+        {chartData.map((d, i) => (
+          <button type="button" key={d.label} aria-pressed={selected === i}
+            aria-label={d.label + ", lunas " + formatRupiah(d.paid) + ", belum lunas " + formatRupiah(d.unpaid)}
+            onClick={() => setSelected(i)} onFocus={() => setSelected(i)} onMouseEnter={() => setSelected(i)}>
+            <span>{d.monthName}</span>
+            <span className="bar-track">
+              <span style={{ height: d.paid / peak * 100 + "%" }} />
+              <span style={{ height: d.unpaid / peak * 100 + "%" }} />
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="chart-detail" aria-live="polite">
+        <strong>{detail.label}</strong>
+        <strong>{formatRupiah(detail.total)}</strong>
+        <span className="basis-full h-0" aria-hidden />
+        <span>Lunas {formatRupiah(detail.paid)}</span>
+        <span>Belum lunas {formatRupiah(detail.unpaid)}</span>
+      </p>
+    </Card>
   );
 }

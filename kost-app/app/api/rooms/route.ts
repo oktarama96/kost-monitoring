@@ -1,33 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRooms, createRoom, checkinTenant, getKostByUserId, getActiveTenant } from "@/lib/db";
+import { getDirectory, getOwnerRooms, createRoom, checkinTenant, getKostByUserId } from "@/lib/db";
 import { auth } from "@/auth";
 
 // GET /api/rooms — returns rooms with active_tenant per room
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const kost = await getKostByUserId(session.user.id);
-    if (!kost) {
-      return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+    if (req.nextUrl.searchParams.get("view") === "directory") {
+      const directory = await getDirectory(session.user.id);
+      return directory ? NextResponse.json(directory)
+        : NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
     }
-
-    const rooms = await getRooms(kost.id);
-
-    // Fetch active tenant untuk setiap kamar secara paralel
-    const activeTenants = await Promise.all(
-      rooms.map((room) => getActiveTenant(room.id))
-    );
-
-    const result = rooms.map((room, i) => ({
-      ...room,
-      active_tenant: activeTenants[i] ?? null,
-    }));
-
-    return NextResponse.json(result);
+    const [kost, rooms] = await Promise.all([
+      getKostByUserId(session.user.id),
+      getOwnerRooms(session.user.id),
+    ]);
+    if (!kost) return NextResponse.json({ error: "Kost tidak ditemukan" }, { status: 404 });
+    return NextResponse.json(rooms);
   } catch (err) {
     console.error("GET /api/rooms error:", err);
     return NextResponse.json({ error: "Gagal membaca data kamar" }, { status: 500 });

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Room, Bill, Kost, Tenant } from "@/lib/types";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { RoomWithActiveTenant, Bill, Kost } from "@/lib/types";
 import {
   formatRupiah,
   formatNumber,
@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
@@ -37,7 +38,7 @@ import {
   Copy,
   Trash2,
   RefreshCw,
-  TrendingUp,
+  TrendingUp, Search,
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,11 +46,18 @@ import { toast } from "sonner";
 const currentYear = new Date().getFullYear();
 
 interface BillWithRoom extends Bill {
-  room?: Room & { active_tenant?: Tenant | null };
+  room?: RoomWithActiveTenant;
 }
 
 export default function BillingListPage() {
+  const [query, setQuery] = useState("");
   const [bills, setBills] = useState<BillWithRoom[]>([]);
+  const search = query.trim().toLowerCase();
+  const results = search ? bills.filter(bill =>
+    [bill.room?.room_name, bill.tenant_snapshot_name].some(value => value?.toLowerCase().includes(search))
+  ) : bills;
+  const [limit, setLimit] = useState(50);
+  const sentinel = useRef<HTMLDivElement>(null);
   const [kost, setKost] = useState<Kost | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
@@ -62,32 +70,52 @@ export default function BillingListPage() {
   const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
+  const selected = new Set(selectedBillIds);
+  const request = useRef<AbortController | null>(null);
   const fetchBills = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
+    setLimit(50);
     try {
       const url =
         selectedMonth !== "all"
           ? `/api/bills?month=${selectedMonth}&year=${selectedYear}`
           : `/api/bills?year=${selectedYear}`;
 
-      const res = await fetch(url);
-      const data = await res.json();
-      setBills(data);
+      const res = await fetch(url + "&view=list", { signal: controller.signal });
+      if (!res.ok) throw new Error();
+      const data: { rooms: RoomWithActiveTenant[]; bills: Bill[]; kost: Kost } = await res.json();
+      if (controller.signal.aborted) return;
+      const rooms = new Map(data.rooms.map(room => [room.id, room]));
+      setKost(data.kost);
+      setBills(data.bills.map(bill => ({ ...bill, room: rooms.get(bill.room_id) })));
+      setSelectedBillIds([]);
     } catch {
+      if (controller.signal.aborted) return;
+      setBills([]);
       toast.error("Gagal memuat data tagihan");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [selectedMonth, selectedYear]);
 
   useEffect(() => {
     fetchBills();
-    // Fetch kost data once for bank details
-    fetch("/api/kost")
-      .then((r) => r.json())
-      .then((data: Kost) => setKost(data))
-      .catch(() => {/* silent */});
+    return () => request.current?.abort();
   }, [fetchBills]);
+
+  // Keep selection, totals and CSV independent of how many rows are mounted.
+  useEffect(() => {
+    const marker = sentinel.current;
+    if (!marker || loading || limit >= results.length) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(n => n + 50);
+    }, { rootMargin: "800px" });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [loading, limit, results.length]);
 
   async function togglePaidStatus(bill: BillWithRoom) {
     if (bill.status === "expired") return;
@@ -106,6 +134,7 @@ export default function BillingListPage() {
       }
 
       const updated = await res.json();
+      setSelectedBillIds(ids => ids.filter(id => id !== bill.id));
       setBills((prev) =>
         prev.map((b) =>
           b.id === bill.id ? { ...b, status: updated.status } : b
@@ -266,7 +295,7 @@ export default function BillingListPage() {
     setSubmitting(true);
     try {
       const billsToUpdate = bills.filter(
-        (b) => selectedBillIds.includes(b.id) && b.status === "unpaid"
+        (b) => selected.has(b.id) && b.status === "unpaid"
       );
 
       if (billsToUpdate.length === 0) {
@@ -275,19 +304,22 @@ export default function BillingListPage() {
         return;
       }
 
-      await Promise.all(
-        billsToUpdate.map((bill) =>
-          fetch(`/api/bills/${bill.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ is_paid: true }),
-          })
-        )
-      );
-
-      toast.success(`Berhasil melunasi ${billsToUpdate.length} tagihan!`);
+      const response = await fetch("/api/bills", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: billsToUpdate.map(bill => bill.id) }),
+      });
+      if (!response.ok) throw new Error();
+      const result: { paid: string[] } = await response.json();
+      const paid = new Set(result.paid);
       setSelectedBillIds([]);
-      fetchBills();
+      if (paid.size !== billsToUpdate.length) {
+        toast.warning("Sebagian status berubah. Memuat ulang tagihan.");
+        await fetchBills();
+      } else {
+        setBills(rows => rows.map(bill => paid.has(bill.id) ? { ...bill, status: "paid" } : bill));
+        toast.success(`Berhasil melunasi ${paid.size} tagihan!`);
+      }
     } catch {
       toast.error("Gagal memperbarui status beberapa tagihan");
     } finally {
@@ -314,7 +346,8 @@ export default function BillingListPage() {
       }
       toast.success("Tagihan berhasil dihapus");
       setDeleteDialogOpen(false);
-      fetchBills();
+      setBills(rows => rows.filter(b => b.id !== deletingBill.id));
+      setSelectedBillIds(ids => ids.filter(id => id !== deletingBill.id));
     } catch (err) {
       toast.error(String(err));
     } finally {
@@ -369,7 +402,11 @@ export default function BillingListPage() {
         </dl>
       )}
 
-      {/* Bills table */}
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-3 text-muted-foreground" />
+        <Input className="pl-9" aria-label="Cari tagihan" placeholder="Cari kamar atau nama penghuni"
+          value={query} onChange={e => { setQuery(e.target.value); setLimit(50); setSelectedBillIds([]); }} />
+      </div>
       <Card className="overflow-hidden">
         <CardContent className="py-0">
           {loading ? (
@@ -381,6 +418,8 @@ export default function BillingListPage() {
                 />
               ))}
             </div>
+          ) : bills.length && !results.length ? (
+            <p className="text-center py-8">Tidak ada tagihan yang cocok.</p>
           ) : bills.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center">
@@ -402,15 +441,15 @@ export default function BillingListPage() {
                   <TableRow className="border-border/60">
                     <TableHead className="w-12 text-center">
                       <input
-                        id="select-all-unpaid" type="checkbox" aria-label="Pilih semua tagihan belum lunas" disabled={!unpaidCount}
+                        id="select-all-unpaid" type="checkbox" aria-label="Pilih semua tagihan belum lunas" disabled={!results.some(b => b.status === "unpaid")}
                         className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
                         checked={
-                          bills.some(b => b.status === "unpaid") &&
-                          bills.filter((b) => b.status === "unpaid").every((b) => selectedBillIds.includes(b.id))
+                          results.some(b => b.status === "unpaid") &&
+                          results.filter((b) => b.status === "unpaid").every((b) => selected.has(b.id))
                         }
                         onChange={(e) => {
                           if (e.target.checked) {
-                            const unpaidIds = bills
+                            const unpaidIds = results
                               .filter((b) => b.status === "unpaid")
                               .map((b) => b.id);
                             setSelectedBillIds(unpaidIds);
@@ -451,11 +490,11 @@ export default function BillingListPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {bills.map((bill) => {
+                  {results.slice(0, limit).map((bill) => {
                     const electricCost = bill.room
                       ? bill.kwh_used * bill.room.price_per_kwh
                       : 0;
-                    const isSelected = selectedBillIds.includes(bill.id);
+                    const isSelected = selected.has(bill.id);
 
                     return (
                       <TableRow
@@ -518,8 +557,9 @@ export default function BillingListPage() {
                             </span>
                           ) : (
                             <button
+                              title={bill.status === "paid" ? "Batalkan pelunasan" : "Tandai lunas"}
                               onClick={() => togglePaidStatus(bill)}
-                              disabled={togglingId === bill.id}
+                              disabled={submitting || togglingId === bill.id}
                               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-all hover:opacity-80 disabled:opacity-50 border cursor-pointer ${
                                 bill.status === "paid"
                                   ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -543,18 +583,17 @@ export default function BillingListPage() {
                               variant="outline"
                               size="sm"
                               onClick={() => handleGenerateText(bill)}
-                              title="Salin teks tagihan"
+                              aria-label="Teks tagihan" title="Teks tagihan"
                               className="h-7 px-2 text-xs gap-1 border-border/60 cursor-pointer"
                             >
                               <MessageSquare size={11} />
-                              Teks
                             </Button>
                             {bill.room?.active_tenant?.phone && (
                               <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleSendWhatsApp(bill)}
-                                title="Kirim via WhatsApp"
+                                aria-label="Kirim via WhatsApp" title="Kirim via WhatsApp"
                                 className="h-7 px-2 text-xs gap-1 border-emerald-200 text-emerald-700 hover:bg-emerald-50 bg-emerald-50/20 cursor-pointer"
                               >
                                 <svg
@@ -564,7 +603,6 @@ export default function BillingListPage() {
                                 >
                                   <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.825 1.451 5.436 0 9.86-4.37 9.864-9.799.002-2.63-1.023-5.101-2.885-6.966a9.9 9.9 0 0 0-6.98-2.879c-5.443 0-9.87 4.37-9.874 9.8-.001 1.774.475 3.507 1.378 5.04l-.971 3.547 3.648-.953zm11.383-7.53c-.3-.149-1.774-.875-2.048-.975-.274-.1-.474-.149-.674.15-.2.299-.774.975-.949 1.174-.175.199-.349.224-.649.075-.3-.149-1.266-.467-2.41-1.485-.89-.793-1.49-1.771-1.665-2.07-.175-.299-.019-.461.13-.61.135-.133.3-.349.45-.523.15-.174.2-.299.3-.498.1-.2.05-.374-.025-.523-.075-.149-.674-1.62-.924-2.224-.244-.587-.493-.508-.674-.518-.175-.008-.374-.01-.574-.01-.2 0-.524.075-.798.374-.274.299-1.047 1.022-1.047 2.493 0 1.47 1.072 2.89 1.222 3.09.15.199 2.11 3.22 5.111 4.516.714.309 1.271.493 1.706.63.717.228 1.368.196 1.883.118.574-.087 1.774-.725 2.023-1.393.249-.668.249-1.242.175-1.393-.075-.15-.274-.249-.574-.398z"/>
                                 </svg>
-                                WA
                               </Button>
                             )}
                             <Button
@@ -583,6 +621,7 @@ export default function BillingListPage() {
                   })}
                 </TableBody>
               </Table>
+              {limit < results.length && <div ref={sentinel} className="h-px" aria-hidden />}
             </div>
           )}
         </CardContent>
@@ -652,7 +691,7 @@ export default function BillingListPage() {
                   Menghapus...
                 </>
               ) : (
-                "Ya, Hapus"
+                <><Trash2 /> Ya, Hapus</>
               )}
             </Button>
           </div>

@@ -12,7 +12,7 @@ import { Building2, CreditCard, Save, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 export default function SettingsPage() {
-  const [kost, setKost] = useState<Kost | null>(null);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -30,7 +30,7 @@ export default function SettingsPage() {
       const res = await fetch("/api/kost");
       if (!res.ok) throw new Error("Gagal memuat data kost");
       const data: Kost = await res.json();
-      setKost(data);
+      setFailed(false);
       setForm({
         name: data.name ?? "",
         address: data.address ?? "",
@@ -39,6 +39,7 @@ export default function SettingsPage() {
         bank_account_number: data.bank_account_number ?? "",
       });
     } catch {
+      setFailed(true);
       toast.error("Gagal memuat data kost");
     } finally {
       setLoading(false);
@@ -72,8 +73,7 @@ export default function SettingsPage() {
         const err = await res.json();
         throw new Error(err.error);
       }
-      const updated: Kost = await res.json();
-      setKost(updated);
+
       toast.success("Pengaturan kost berhasil disimpan!");
     } catch (err) {
       toast.error(String(err));
@@ -81,6 +81,10 @@ export default function SettingsPage() {
       setSubmitting(false);
     }
   }
+
+  if (failed && !loading) return (
+    <Button variant="outline" onClick={fetchKost}><RefreshCw /> Muat ulang pengaturan</Button>
+  );
 
   if (loading) {
     return (
@@ -102,16 +106,6 @@ export default function SettingsPage() {
             Kelola informasi kost dan detail pembayaran
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={fetchKost}
-          disabled={loading}
-          className="gap-2 w-fit"
-        >
-          <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          Muat Ulang
-        </Button>
       </div>
 
       <form onSubmit={handleSubmit} className="settings-grid">
@@ -123,7 +117,7 @@ export default function SettingsPage() {
               Informasi Kost
             </CardTitle>
             <CardDescription className="text-sm">
-              Nama dan alamat kost yang akan ditampilkan di dashboard
+              Nama dan alamat properti Anda
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

@@ -8,23 +8,18 @@ export function calculateBillAmount(kwhUsed: number, room: Room): number {
   return kwhUsed * room.price_per_kwh + room.monthly_fee + room.base_price;
 }
 
-/**
- * Format angka ke format Rupiah
- */
-export function formatRupiah(amount: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+const rupiah = new Intl.NumberFormat("id-ID", {
+  style: "currency", currency: "IDR", minimumFractionDigits: 0, maximumFractionDigits: 0,
+});
+const number = new Intl.NumberFormat("id-ID");
+const date = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
-/**
- * Format angka ke string dengan pemisah ribuan (tanpa simbol Rp)
- */
-export function formatNumber(amount: number): string {
-  return new Intl.NumberFormat("id-ID").format(amount);
+export const formatRupiah = rupiah.format;
+export const formatNumber = number.format;
+export function formatDate(value?: string) {
+  if (!value) return "-";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "-" : date.format(parsed);
 }
 
 /**
