@@ -17,7 +17,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-    Plus, Pencil, Trash2, BedDouble, RefreshCw, Users, Building2,
+    Plus, Pencil, Trash2, BedDouble, RefreshCw, Users, Building2, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -292,9 +292,16 @@ export default function AdminPage() {
                                 value={form.kost_address} onChange={v => setForm(f => ({ ...f, kost_address: v }))} />
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setAddDialog(false)}>Batal</Button>
+                            <Button type="button" variant="outline" onClick={() => setAddDialog(false)} disabled={submitting}>Batal</Button>
                             <Button type="submit" disabled={submitting}>
-                                {submitting ? "Menyimpan..." : "Buat Akun"}
+                                {submitting ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                        Menyimpan...
+                                    </>
+                                ) : (
+                                    "Buat Akun"
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -329,9 +336,16 @@ export default function AdminPage() {
                                 onChange={v => setForm(f => ({ ...f, kost_address: v }))} />
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setEditDialog(false)}>Batal</Button>
+                            <Button type="button" variant="outline" onClick={() => setEditDialog(false)} disabled={submitting}>Batal</Button>
                             <Button type="submit" disabled={submitting}>
-                                {submitting ? "Menyimpan..." : "Simpan Perubahan"}
+                                {submitting ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                        Menyimpan...
+                                    </>
+                                ) : (
+                                    "Simpan Perubahan"
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -350,9 +364,16 @@ export default function AdminPage() {
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setDeleteDialog(false)}>Batal</Button>
+                        <Button variant="outline" onClick={() => setDeleteDialog(false)} disabled={submitting}>Batal</Button>
                         <Button variant="destructive" onClick={handleDelete} disabled={submitting}>
-                            {submitting ? "Menghapus..." : "Ya, Hapus Semua"}
+                            {submitting ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                    Menghapus...
+                                </>
+                            ) : (
+                                "Ya, Hapus Semua"
+                            )}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

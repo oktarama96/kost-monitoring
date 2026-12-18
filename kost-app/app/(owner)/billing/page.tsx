@@ -13,7 +13,7 @@ import {
 import BillingPeriod from "@/components/BillingPeriod";
 import { Badge } from "@/components/ui/badge";
 import {
-  Save, ArrowRight,
+  Save, ArrowRight, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -50,7 +50,8 @@ export default function BillingInputPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [saving, setSaving] = useState(false);
+  const [pendingSave, setPendingSave] = useState<{ roomId?: string } | null>(null);
+  const saving = pendingSave !== null;
   const saveButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export default function BillingInputPage() {
     setEntries(rows => rows.map(row => row === entry ? { ...row, [field]: value } : row));
   }
 
-  async function save(rows: Entry[]) {
+  async function save(rows: Entry[], roomId?: string) {
     if (saving || !rows.length) return;
     const invalid = rows.find(e => preview(e).error);
     if (invalid) {
@@ -113,7 +114,7 @@ export default function BillingInputPage() {
       toast.error(invalid.room.room_name + " · " + preview(invalid).error);
       return;
     }
-    setSaving(true);
+    setPendingSave({ roomId });
     try {
       const response = await fetch("/api/bills", {
         method: "POST",
@@ -138,7 +139,7 @@ export default function BillingInputPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal menyimpan tagihan");
     } finally {
-      setSaving(false);
+      setPendingSave(null);
     }
   }
 
@@ -207,8 +208,10 @@ export default function BillingInputPage() {
                       <><p className="text-sm text-muted-foreground">{usage} kWh</p><strong>{formatRupiah(amount)}</strong></> :
                       <span className="text-sm text-muted-foreground">Belum diisi</span>}
                   </div>
-                  {!locked && <Button variant="outline" size="sm" disabled={!changed || !!error || saving} onClick={() => save([entry])}>
-                    {bill ? "Perbarui" : "Simpan"}
+                  {!locked && <Button variant="outline" size="sm" disabled={!changed || !!error || saving} onClick={() => save([entry], room.id)}>
+                    {pendingSave?.roomId === room.id ? (
+                      <Loader2 aria-label="Menyimpan" className="animate-spin" />
+                    ) : bill ? "Perbarui" : "Simpan"}
                   </Button>}
                 </CardContent>
               </Card>
@@ -221,7 +224,13 @@ export default function BillingInputPage() {
             <strong>{formatRupiah(total)}</strong>
           </div>
           <Button ref={saveButton} disabled={saving} onClick={() => save(drafts)}>
-            {incomplete.length ? <><ArrowRight /> Periksa input</> : <><Save /> {saving ? "Menyimpan…" : "Simpan semua (" + drafts.length + ")"}</>}
+            {saving && !pendingSave.roomId ? (
+              <><Loader2 className="animate-spin" /> Menyimpan...</>
+            ) : incomplete.length ? (
+              <><ArrowRight /> Periksa input</>
+            ) : (
+              <><Save /> Simpan semua ({drafts.length})</>
+            )}
           </Button>
         </div>}
       </>}

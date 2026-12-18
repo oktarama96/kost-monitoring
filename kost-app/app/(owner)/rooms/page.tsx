@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Plus, Pencil, Trash2, BedDouble, Zap, Banknote, UserPlus,
   UserMinus, Phone, CalendarDays, ChevronDown, ChevronUp, History,
-  Users,
+  Users, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -44,6 +44,7 @@ const todayDate = () => new Date().toISOString().split("T")[0];
 export default function RoomsPage() {
   const [rooms, setRooms] = useState<RoomWithTenant[]>([]);
   const [tenantHistory, setTenantHistory] = useState<Record<string, Tenant[]>>({});
+  const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({});
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
@@ -75,12 +76,15 @@ export default function RoomsPage() {
   useEffect(() => { fetchRooms(); }, [fetchRooms]);
 
   async function fetchHistory(roomId: string) {
+    setHistoryLoading((prev) => ({ ...prev, [roomId]: true }));
     try {
       const res = await fetch(`/api/rooms/${roomId}/tenants`);
       const data = await res.json();
       setTenantHistory((prev) => ({ ...prev, [roomId]: data }));
     } catch {
       // silent
+    } finally {
+      setHistoryLoading((prev) => ({ ...prev, [roomId]: false }));
     }
   }
 
@@ -409,7 +413,12 @@ export default function RoomsPage() {
 
                   {hasHistory && (
                     <div className="border-t border-border/40 pt-2 space-y-1.5">
-                      {history.length === 0 ? (
+                      {historyLoading[room.id] ? (
+                        <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                          <Loader2 size={11} className="animate-spin" />
+                          Memuat histori...
+                        </div>
+                      ) : history.length === 0 ? (
                         <p className="text-xs text-muted-foreground">Belum ada histori</p>
                       ) : (
                         history.map((t) => (
@@ -544,7 +553,16 @@ export default function RoomsPage() {
                 Batal
               </Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Menyimpan..." : editingRoom ? "Simpan Perubahan" : "Tambah Kamar"}
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Menyimpan...
+                  </>
+                ) : editingRoom ? (
+                  "Simpan Perubahan"
+                ) : (
+                  "Tambah Kamar"
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -571,7 +589,14 @@ export default function RoomsPage() {
               Batal
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={submitting}>
-              {submitting ? "Menghapus..." : "Ya, Hapus"}
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Menghapus...
+                </>
+              ) : (
+                "Ya, Hapus"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -626,7 +651,14 @@ export default function RoomsPage() {
               onClick={handleCheckout}
               disabled={submitting}
             >
-              {submitting ? "Memproses..." : "Konfirmasi Keluar"}
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Memproses...
+                </>
+              ) : (
+                "Konfirmasi Keluar"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -685,7 +717,14 @@ export default function RoomsPage() {
                 Batal
               </Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Mendaftarkan..." : "Daftarkan"}
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Mendaftarkan...
+                  </>
+                ) : (
+                  "Daftarkan"
+                )}
               </Button>
             </DialogFooter>
           </form>

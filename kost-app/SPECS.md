@@ -156,6 +156,7 @@ Bills have three possible statuses (`status` field — replaces the old `is_paid
 - Filter unbilled rooms, including vacant rooms. Edited rows remain visible. Enter advances through enabled meter fields, then focuses the batch action without submitting.
 - The sticky summary totals valid edited bills. Review incomplete readings before saving. A single save preserves other drafts. Period changes and manual reload prompt before discarding edits. Drafts live only on this page.
 
+- Saving readings shows progress on the active room or batch button. The bill list shows progress for deletion and bulk payment updates.
 - Both billing pages share month, year and refresh controls. Meter entry uses side-by-side readings with the amount and save action below on narrow screens.
 
 ### 5.5 Billing List (`/billing-list`)

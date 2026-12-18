@@ -427,7 +427,7 @@ interface OwnerWithKost extends User {
 
 ---
 
-The billing client keeps period-scoped drafts in React state, cancels stale loads with AbortController and merges created/updated bills by room ID after POST. No schema or endpoint changes.
+Billing pages track submission progress separately from initial data loading so active records remain visible. The billing client keeps period-scoped drafts in React state, cancels stale loads with AbortController and merges created/updated bills by room ID after POST. No schema or endpoint changes.
 
 ## 9. Styling System
 

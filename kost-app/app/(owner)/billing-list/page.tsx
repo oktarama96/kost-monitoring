@@ -38,6 +38,7 @@ import {
   Trash2,
   RefreshCw,
   TrendingUp,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -59,6 +60,7 @@ export default function BillingListPage() {
   const [deletingBill, setDeletingBill] = useState<BillWithRoom | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const fetchBills = useCallback(async () => {
     setLoading(true);
@@ -261,7 +263,7 @@ export default function BillingListPage() {
   async function handleBulkMarkAsPaid() {
     if (selectedBillIds.length === 0) return;
 
-    setLoading(true);
+    setSubmitting(true);
     try {
       const billsToUpdate = bills.filter(
         (b) => selectedBillIds.includes(b.id) && b.status === "unpaid"
@@ -289,7 +291,7 @@ export default function BillingListPage() {
     } catch {
       toast.error("Gagal memperbarui status beberapa tagihan");
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
@@ -300,6 +302,7 @@ export default function BillingListPage() {
 
   async function handleDelete() {
     if (!deletingBill) return;
+    setSubmitting(true);
     try {
       const res = await fetch(`/api/bills/${deletingBill.id}`, {
         method: "DELETE",
@@ -314,6 +317,8 @@ export default function BillingListPage() {
       fetchBills();
     } catch (err) {
       toast.error(String(err));
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -349,7 +354,7 @@ export default function BillingListPage() {
       </div>
 
       <BillingPeriod
-        month={selectedMonth} year={selectedYear} loading={loading} disabled={loading} allMonths
+        month={selectedMonth} year={selectedYear} loading={loading} disabled={loading || submitting} allMonths
         onMonth={v => { setSelectedBillIds([]); setSelectedMonth(v); }}
         onYear={v => { setSelectedBillIds([]); setSelectedYear(v); }}
         onRefresh={fetchBills} onExport={bills.length ? handleExportCSV : undefined}
@@ -636,11 +641,19 @@ export default function BillingListPage() {
             <Button
               variant="outline"
               onClick={() => setDeleteDialogOpen(false)}
+              disabled={submitting}
             >
               Batal
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              Ya, Hapus
+            <Button variant="destructive" onClick={handleDelete} disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 size={13} className="animate-spin mr-1.5" />
+                  Menghapus...
+                </>
+              ) : (
+                "Ya, Hapus"
+              )}
             </Button>
           </div>
         </DialogContent>
@@ -654,11 +667,15 @@ export default function BillingListPage() {
           </span>
           <Button
             onClick={handleBulkMarkAsPaid}
-            disabled={loading}
+            disabled={loading || submitting}
             size="sm"
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-full gap-1.5 h-9 px-4 cursor-pointer"
           >
-            <CheckCircle2 size={14} />
+            {submitting ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <CheckCircle2 size={14} />
+            )}
             Tandai Lunas
           </Button>
           <Button

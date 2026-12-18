@@ -39,6 +39,7 @@ import {
   FileText,
   UserMinus,
   MessageSquare,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -627,7 +628,14 @@ export default function TenantsPage() {
                   Batal
                 </Button>
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? "Mendaftarkan..." : "Daftarkan Penghuni"}
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      Mendaftarkan...
+                    </>
+                  ) : (
+                    "Daftarkan Penghuni"
+                  )}
                 </Button>
               </DialogFooter>
             </form>
@@ -735,7 +743,14 @@ export default function TenantsPage() {
                 Batal
               </Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Menyimpan..." : "Simpan Perubahan"}
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  "Simpan Perubahan"
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -791,7 +806,14 @@ export default function TenantsPage() {
               onClick={handleCheckoutSubmit}
               disabled={submitting}
             >
-              {submitting ? "Memproses..." : "Konfirmasi Checkout"}
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Memproses...
+                </>
+              ) : (
+                "Konfirmasi Checkout"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -822,7 +844,14 @@ export default function TenantsPage() {
               onClick={handleDeleteSubmit}
               disabled={submitting}
             >
-              {submitting ? "Menghapus..." : "Ya, Hapus Rekaman"}
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Menghapus...
+                </>
+              ) : (
+                "Ya, Hapus Rekaman"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
